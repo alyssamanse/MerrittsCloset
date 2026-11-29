@@ -10,7 +10,7 @@
 //   • Retries are capped (2) with backoff, only for transient errors, and every
 //     change is idempotent on the server, so a retry can't double a write.
 //   • Identical in-flight requests are merged (double taps send one request).
-import { CONFIG } from "./config.js?v=1114-1040";
+import { CONFIG } from "./config.js?v=1129-0733";
 
 const SDK = "https://www.gstatic.com/firebasejs/11.0.2";
 const CACHE_KEY = `closet:${CONFIG.wishlistId}`;
@@ -233,6 +233,7 @@ export async function createFirebaseStore() {
     importBatch: (prints, toys) => mutate("importBatch", { prints, toys }),
     setColors: (colors) => mutate("setColors", { colors }),
     setObsessions: (items) => mutate("setObsessions", { items }),
+    setPins: (items) => mutate("setPins", { items }),
     subscribe: (itemId, email) => mutate("subscribe", { itemId, email }),
     searchPhotos: (kind, id) => call("searchPhotos", { kind, id }),
     setPhoto: (kind, id, image, url) => mutate("setPhoto", { kind, id, image, url }),
@@ -431,6 +432,7 @@ export function createDemoStore() {
       const l = priv.alerts[itemId] || [];
       if (!l.some((x) => x.e === email.toLowerCase())) priv.alerts[itemId] = [...l, { e: email.toLowerCase(), at: Date.now() }];
     }),
+    setPins: m((items) => { data.pins = items; }),
     setObsessions: m((items) => { if (JSON.stringify(data.obsessions?.items || []) !== JSON.stringify(items)) data.obsessions = { items, updatedAt: Date.now() }; }),
     bulkCloset: m((kind, ids, op) => {
       const removed = {};

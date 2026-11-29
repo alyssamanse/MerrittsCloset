@@ -210,7 +210,7 @@ const brandKey = (name) => {
 // Every action changes at most one document. Repeating an action is a no-op
 // (changed: false → no write), which makes client retries safe.
 const GUEST_ACTIONS = new Set(["claim", "unclaim", "subscribe", "addGifted", "editGifted", "removeGifted"]);
-const OWNER_ACTIONS = new Set(["init", "setVisibility", "upsertBrand", "deleteBrand", "upsertItem", "deleteItem", "receive", "upsertPrint", "deletePrint", "upsertToy", "deleteToy", "setFavoriteStyles", "addType", "renameType", "deleteType", "resetClaim", "importBatch", "setColors", "setImages", "setPlan", "deletePlan", "setStock", "upsertFamilyItem", "deleteFamilyItem", "upsertStyleFav", "deleteStyleFav", "bulkCloset", "undoBulkDelete", "confirmSizes", "hideItem", "showItem", "setObsessions", "setPhoto", "deleteGifted", "clearGifted"]);
+const OWNER_ACTIONS = new Set(["init", "setVisibility", "upsertBrand", "deleteBrand", "upsertItem", "deleteItem", "receive", "upsertPrint", "deletePrint", "upsertToy", "deleteToy", "setFavoriteStyles", "addType", "renameType", "deleteType", "resetClaim", "importBatch", "setColors", "setImages", "setPlan", "deletePlan", "setStock", "upsertFamilyItem", "deleteFamilyItem", "upsertStyleFav", "deleteStyleFav", "bulkCloset", "undoBulkDelete", "confirmSizes", "hideItem", "showItem", "setObsessions", "setPins", "setPhoto", "deleteGifted", "clearGifted"]);
 
 function reduce(prev, action, payload, { isOwner, now, priv = null }) {
   if (!GUEST_ACTIONS.has(action) && !OWNER_ACTIONS.has(action)) bad("Unknown action");
@@ -531,6 +531,22 @@ function reduce(prev, action, payload, { isOwner, now, priv = null }) {
       break;
     }
 
+    case "setPins": {
+      // Links pinned to the top of the wishlist (like a 529 gifting page). The whole list, in order, at once.
+      onlyKeys(p, ["items"], "payload");
+      if (!Array.isArray(p.items)) bad("items must be a list");
+      if (p.items.length > MAX_PINS) bad(`Up to ${MAX_PINS} pinned links`);
+      const items = p.items.map((o) => {
+        onlyKeys(o, ["id", "title", "note", "url"], "pin");
+        const link = url(o.url, "Link");
+        if (!link) bad("Each pinned link needs a web address");
+        return { id: id(o.id), title: str(o.title, "Title", 60, { required: true }), note: str(o.note, "Note", 160), url: link };
+      });
+      if (new Set(items.map((o) => o.id)).size !== items.length) bad("Duplicate entry");
+      if (JSON.stringify(state.pins || []) === JSON.stringify(items)) return same;
+      state.pins = items;
+      break;
+    }
     case "setObsessions": {
       // "Current Obsessions" chips on the Sizes page: the whole list, in order, replaced at once.
       onlyKeys(p, ["items"], "payload");
@@ -780,7 +796,7 @@ function reduce(prev, action, payload, { isOwner, now, priv = null }) {
 }
 
 // What readers get back from the API. Matches what the Firestore document holds.
-const publicView = (s) => s && { v: s.v, visibility: s.visibility, brands: s.brands, items: s.items, prints: s.prints, toys: s.toys || {}, claims: s.claims, favoriteStyles: s.favoriteStyles || [], typeLists: s.typeLists || {}, ...(s.colors && { colors: s.colors }), plans: s.plans || [], family: s.family || {}, styleFavs: s.styleFavs || {}, ...(s.gifted && Object.keys(s.gifted).length && { gifted: s.gifted }), ...(s.obsessions && { obsessions: s.obsessions }), ...(s.trash && { trash: { kind: s.trash.kind, at: s.trash.at, count: Object.keys(s.trash.records || {}).length } }) };
+const publicView = (s) => s && { v: s.v, visibility: s.visibility, brands: s.brands, items: s.items, prints: s.prints, toys: s.toys || {}, claims: s.claims, favoriteStyles: s.favoriteStyles || [], typeLists: s.typeLists || {}, ...(s.colors && { colors: s.colors }), plans: s.plans || [], family: s.family || {}, styleFavs: s.styleFavs || {}, ...(s.gifted && Object.keys(s.gifted).length && { gifted: s.gifted }), ...(s.obsessions && { obsessions: s.obsessions }), ...(s.pins?.length && { pins: s.pins }), ...(s.trash && { trash: { kind: s.trash.kind, at: s.trash.at, count: Object.keys(s.trash.records || {}).length } }) };
 
 // ── rate limiting (in memory) ───────────────────────────────────────
 // Token buckets. The function runs with max instances = 1, so one process
@@ -808,6 +824,7 @@ class Limiter {
 const PRIVATE_ACTIONS = new Set(["getPrivate", "setThank", "deleteThank", "addThank", "upsertDraft", "deleteDraft"]);
 const MAX_DRAFTS = 50;
 const MAX_OBSESSIONS = 30;
+const MAX_PINS = 3;
 const ENABLE_GIFTED = () => process.env.GUEST_GIFTED === "true"; // Luca's server only
 const MAX_ALERTS_PER_ITEM = 25, MAX_ALERTS_TOTAL = 300;
 const MAX_THANKS = 200;

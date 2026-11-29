@@ -49,6 +49,26 @@ const openSheet = async (p, sel, expectTitle) => {
     must(await f.locator("[data-to=family]").count() === 0 && (await f.locator("main").innerText()).length > 0, "family link broken");
     await f.close();
   });
+  await step("owner pins a link to the top of the wishlist; guests see it", async () => {
+    const t = await page(browser, "?demo&admin");
+    const si = t.locator("[data-act=signin]"); if (await si.count()) { await si.first().click(); await t.waitForTimeout(400); }
+    await t.click("[data-act=edit-pins]"); await t.waitForTimeout(250);
+    await t.fill(".pin-row [data-f=title]", "Merritt's 529");
+    await t.fill(".pin-row [data-f=url]", "ugift529.com/x");
+    await t.click('.sheet-bg [data-act="save"]'); await t.waitForTimeout(300);
+    must(await t.locator(".sheet-bg").count() === 1, "saved a link without https://");
+    await t.fill(".pin-row [data-f=url]", "https://www.ugift529.com/gift/ABC123");
+    await t.fill(".pin-row [data-f=note]", "A gift for her future");
+    await t.click('.sheet-bg [data-act="save"]'); await t.waitForTimeout(500);
+    const pin = t.locator(".pins .pin");
+    must(await pin.count() === 1, "pin not shown");
+    must(await pin.getAttribute("href") === "https://www.ugift529.com/gift/ABC123" && await pin.getAttribute("rel") === "noopener noreferrer", "pin link wrong");
+    const order = await t.evaluate(() => { const a = document.querySelector(".pins"), b = [...document.querySelectorAll("h2")].find((h) => /Most Wanted/.test(h.textContent)); return !b || (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) > 0; });
+    must(order, "pin not above Most Wanted");
+    await t.locator("[data-act=signout]").first().click(); await t.waitForTimeout(500);
+    must(await t.locator(".pins .pin").count() === 1 && await t.locator("[data-act=edit-pins]").count() === 0, "guest view of pins wrong");
+    await t.close();
+  });
   await step("light by default; dark mode toggle is remembered on this device", async () => {
     const t = await page(browser, "?demo");
     must(await t.evaluate(() => document.documentElement.dataset.theme || "light") === "light", "didn't start light");

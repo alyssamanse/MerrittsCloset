@@ -1,6 +1,6 @@
-import { CONFIG } from "./config.js?v=1114-1040";
-import { createFirebaseStore, createDemoStore } from "./store.js?v=1114-1040";
-const BUILD = "1114-1040"; // stamped on each publish, matches the ?v= on the script URLs
+import { CONFIG } from "./config.js?v=1129-0733";
+import { createFirebaseStore, createDemoStore } from "./store.js?v=1129-0733";
+const BUILD = "1129-0733"; // stamped on each publish, matches the ?v= on the script URLs
 
 const SIZES = ["Preemie", "Newborn", "0–3M", "3–6M", "6–9M", "6–12M", "9–12M", "12M", "12–18M", "18M", "18–24M", "2T", "3T", "4T", "5T"];
 const MAIN_TABS = CONFIG.tabs || ["wishlist", "closet", "sizes"];
@@ -296,6 +296,65 @@ function clothesInner(items) {
   return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b))
     .map(([, g]) => `<h3 class="wl-brand">${esc(g.name)} <span class="muted">${g.items.length}</span></h3>${g.items.map((i) => itemCard(i)).join("")}`).join("");
 }
+// ── pinned links (top of the wishlist) ───────────────────────────────
+// For things that aren't a gift to claim, like a 529 gifting page. Owners set up to 3.
+const MAX_PINS = 3;
+function pinsHtml() {
+  const pins = (S.data.pins || []).filter((p) => safeUrl(p.url) && !p.url.startsWith("data:"));
+  if (!pins.length) return owner() ? `<div class="pin-add"><button class="link" data-act="edit-pins">📌 Pin a link to the top</button></div>` : "";
+  return `<div class="pins">${pins.map((p) => `
+    <a class="pin" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">
+      <span class="pin-icon" aria-hidden="true">📌</span>
+      <span class="pin-text"><b>${esc(p.title)}</b>${p.note ? `<span class="pin-note">${esc(p.note)}</span>` : ""}</span>
+      <span class="pin-go" aria-hidden="true">↗</span>
+    </a>`).join("")}
+    ${owner() ? `<div class="pin-edit"><button class="link" data-act="edit-pins">Edit pinned</button></div>` : ""}</div>`;
+}
+function pinsSheet() {
+  let rows = (S.data.pins || []).map((p) => ({ ...p }));
+  if (!rows.length) rows.push({ id: newId(), title: "", note: "", url: "" });
+  const rowHtml = (p, i) => `
+    <div class="pin-row" data-i="${i}">
+      <div class="pin-row-head"><b>Link ${i + 1}</b>
+        <span class="pin-row-btns">${i ? `<button type="button" class="link" data-m="up" aria-label="Move up">↑</button>` : ""}<button type="button" class="link danger" data-m="remove">Remove</button></span></div>
+      <label class="f">Title</label><input class="in" data-f="title" maxlength="60" value="${esc(p.title)}" placeholder="Contribute to ${esc(CONFIG.nickname || CONFIG.babyName)}'s 529" />
+      <label class="f">Link</label><input class="in" data-f="url" type="url" inputmode="url" maxlength="600" value="${esc(p.url)}" placeholder="https://…" />
+      <label class="f">Note <span class="muted">(optional)</span></label><input class="in" data-f="note" maxlength="160" value="${esc(p.note)}" placeholder="A gift for ${PR.her} future instead of a toy" />
+    </div>`;
+  openSheet(
+    `<h2>Pinned Links</h2>
+     <p class="muted">These sit at the very top of the wishlist for everyone, above Most Wanted. Good for a 529 or a fund. Up to ${MAX_PINS}.</p>
+     <div class="pin-rows"></div>
+     <button class="btn ghost small" data-m="add">+ Add another</button>
+     <div class="err sheet-err" hidden></div>
+     <div class="sheet-actions"><span class="spacer"></span>
+       <button class="btn ghost" data-act="cancel">Cancel</button>
+       <button class="btn" data-act="save">Save</button></div>`,
+    (el) => {
+      const listEl = el.querySelector(".pin-rows"), addBtn = el.querySelector('[data-m="add"]');
+      const draw = () => { listEl.innerHTML = rows.length ? rows.map(rowHtml).join("") : `<p class="muted">No pinned links. Save to clear them.</p>`; addBtn.hidden = rows.length >= MAX_PINS; };
+      draw();
+      listEl.addEventListener("input", (ev) => { const i = Number(ev.target.closest(".pin-row")?.dataset.i); if (!Number.isNaN(i) && ev.target.dataset.f) rows[i][ev.target.dataset.f] = ev.target.value; });
+      listEl.addEventListener("click", (ev) => {
+        const b = ev.target.closest("[data-m]"); if (!b) return;
+        const i = Number(b.closest(".pin-row").dataset.i);
+        if (b.dataset.m === "remove") rows.splice(i, 1);
+        if (b.dataset.m === "up" && i > 0) [rows[i - 1], rows[i]] = [rows[i], rows[i - 1]];
+        draw();
+      });
+      addBtn.addEventListener("click", () => { rows.push({ id: newId(), title: "", note: "", url: "" }); draw(); listEl.querySelector(".pin-row:last-child [data-f=title]")?.focus(); });
+      el.querySelector('[data-act="cancel"]').addEventListener("click", () => closeSheet());
+      wireSave(el, async () => {
+      const clean = rows.map((p) => ({ id: p.id, title: p.title.trim(), note: p.note.trim(), url: p.url.trim() })).filter((p) => p.title || p.url);
+      for (const p of clean) {
+        if (!p.title) throw new Error("Give each pinned link a title.");
+        if (!/^https?:\/\/\S+\.\S+/i.test(p.url)) throw new Error(`"${p.title}" needs a full web address starting with https://`);
+      }
+      await store.setPins(clean);
+      return clean.length ? "Pinned" : "Pins removed";
+      });
+    });
+}
 function wishlistView() {
   const all = list(S.data.items);
   const count = (c) => all.filter((i) => catOf(i) === c).length;
@@ -325,6 +384,7 @@ function wishlistView() {
         <button class="link" data-act="guide">How This Works</button>
       </div>` : ""}
     ${owner() ? stockBanner(all, soldOut) : `<div class="note">Tap <b>I'll get this</b> so nobody doubles up. It's anonymous, and you can undo it from this same phone or computer.</div>`}
+    ${pinsHtml()}
     <div class="section-title"><h2>Wishlist</h2><span class="muted">${openItems.length} still open</span></div>
     ${filterChips("wishlist", [["all", "All", all.length], ["clothes", "Clothes", count("clothes")], ["toys", "Toys", count("toy")], ["other", "Other", count("other")]])}
     <div class="wl-controls">
@@ -2555,6 +2615,7 @@ $app.addEventListener("click", (ev) => {
     case "import-list": return importSheet();
     case "edit-colors": return colorsSheet();
     case "edit-obsessions": return obsessionsSheet();
+    case "edit-pins": return owner() ? pinsSheet() : undefined;
     case "check-stock": return runStockCheck({ quiet: false });
     case "find-photos": return photoPickerSheet();
     case "add-plan": return planSheet(t.dataset.preset ? presetPlan(t.dataset.preset) : null);
