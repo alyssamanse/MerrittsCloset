@@ -49,6 +49,13 @@ const openSheet = async (p, sel, expectTitle) => {
     must(await f.locator("[data-to=family]").count() === 0 && (await f.locator("main").innerText()).length > 0, "family link broken");
     await f.close();
   });
+  await step("both sites ask search engines not to list them", async () => {
+    for (const path of ["?demo", "luca/?demo"]) {
+      const t = await page(browser, path);
+      must(/noindex/.test(await t.locator('meta[name="robots"]').getAttribute("content") || ""), `${path} has no noindex`);
+      await t.close();
+    }
+  });
   await step("owner pins a link to the top of the wishlist; guests see it", async () => {
     const t = await page(browser, "?demo&admin");
     const si = t.locator("[data-act=signin]"); if (await si.count()) { await si.first().click(); await t.waitForTimeout(400); }
