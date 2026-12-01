@@ -65,8 +65,15 @@ const openSheet = async (p, sel, expectTitle) => {
     must(await pin.getAttribute("href") === "https://www.ugift529.com/gift/ABC123" && await pin.getAttribute("rel") === "noopener noreferrer", "pin link wrong");
     const order = await t.evaluate(() => { const a = document.querySelector(".pins"), b = [...document.querySelectorAll("h2")].find((h) => /Most Wanted/.test(h.textContent)); return !b || (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) > 0; });
     must(order, "pin not above Most Wanted");
+    await t.click("[data-act=edit-pins]"); await t.waitForTimeout(250);
+    await t.click('.sheet-bg [data-m="add"]');
+    await t.fill(".pin-row:last-child [data-f=title]", "Write Merritt a note");
+    await t.fill(".pin-row:last-child [data-f=url]", "Merritt.Notes@gmail.com");
+    await t.click('.sheet-bg [data-act="save"]'); await t.waitForTimeout(500);
+    const mail = t.locator(".pins .pin").nth(1);
+    must(await mail.getAttribute("href") === "mailto:merritt.notes@gmail.com" && await mail.getAttribute("target") === null, "email pin wrong");
     await t.locator("[data-act=signout]").first().click(); await t.waitForTimeout(500);
-    must(await t.locator(".pins .pin").count() === 1 && await t.locator("[data-act=edit-pins]").count() === 0, "guest view of pins wrong");
+    must(await t.locator(".pins .pin").count() === 2 && await t.locator("[data-act=edit-pins]").count() === 0, "guest view of pins wrong");
     await t.close();
   });
   await step("light by default; dark mode toggle is remembered on this device", async () => {

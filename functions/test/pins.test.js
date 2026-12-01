@@ -29,3 +29,11 @@ test("guests can't pin, and links must be real web addresses", async () => {
   assert.equal((await call("setPins", { items: [pin("pin_bbbb0001", { extra: 1 })] }, { token: "owner" })).status, 400);
   assert.equal(store.docs[MAIN].pins, undefined);
 });
+
+test("a pin can be an email link to one address", async () => {
+  setup();
+  assert.equal((await call("setPins", { items: [pin("pin_cccc0001", { title: "Write Merritt a note", url: "mailto:Merritt@Example.com" })] }, { token: "owner" })).status, 200);
+  assert.equal(store.docs[MAIN].pins[0].url, "mailto:merritt@example.com");
+  for (const bad of ["mailto:a@example.com?bcc=x@evil.com", "mailto:a@example.com,b@example.com", "mailto:", "mailto:not-an-email"])
+    assert.equal((await call("setPins", { items: [pin("pin_cccc0001", { url: bad })] }, { token: "owner" })).status, 400, bad);
+});

@@ -1,6 +1,6 @@
-import { CONFIG } from "./config.js?v=1129-0733";
-import { createFirebaseStore, createDemoStore } from "./store.js?v=1129-0733";
-const BUILD = "1129-0733"; // stamped on each publish, matches the ?v= on the script URLs
+import { CONFIG } from "./config.js?v=1201-0158";
+import { createFirebaseStore, createDemoStore } from "./store.js?v=1201-0158";
+const BUILD = "1201-0158"; // stamped on each publish, matches the ?v= on the script URLs
 
 const SIZES = ["Preemie", "Newborn", "0–3M", "3–6M", "6–9M", "6–12M", "9–12M", "12M", "12–18M", "18M", "18–24M", "2T", "3T", "4T", "5T"];
 const MAIN_TABS = CONFIG.tabs || ["wishlist", "closet", "sizes"];
@@ -300,11 +300,12 @@ function clothesInner(items) {
 // For things that aren't a gift to claim, like a 529 gifting page. Owners set up to 3.
 const MAX_PINS = 3;
 function pinsHtml() {
-  const pins = (S.data.pins || []).filter((p) => safeUrl(p.url) && !p.url.startsWith("data:"));
+  const isMail = (u) => /^mailto:[^\s?&,]+@[^\s?&,]+$/i.test(u || "");
+  const pins = (S.data.pins || []).filter((p) => isMail(p.url) || (safeUrl(p.url) && !p.url.startsWith("data:")));
   if (!pins.length) return owner() ? `<div class="pin-add"><button class="link" data-act="edit-pins">📌 Pin a link to the top</button></div>` : "";
   return `<div class="pins">${pins.map((p) => `
-    <a class="pin" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">
-      <span class="pin-icon" aria-hidden="true">📌</span>
+    <a class="pin" href="${esc(p.url)}"${isMail(p.url) ? "" : ` target="_blank" rel="noopener noreferrer"`}>
+      <span class="pin-icon" aria-hidden="true">${isMail(p.url) ? "💌" : "📌"}</span>
       <span class="pin-text"><b>${esc(p.title)}</b>${p.note ? `<span class="pin-note">${esc(p.note)}</span>` : ""}</span>
       <span class="pin-go" aria-hidden="true">↗</span>
     </a>`).join("")}
@@ -318,12 +319,12 @@ function pinsSheet() {
       <div class="pin-row-head"><b>Link ${i + 1}</b>
         <span class="pin-row-btns">${i ? `<button type="button" class="link" data-m="up" aria-label="Move up">↑</button>` : ""}<button type="button" class="link danger" data-m="remove">Remove</button></span></div>
       <label class="f">Title</label><input class="in" data-f="title" maxlength="60" value="${esc(p.title)}" placeholder="Contribute to ${esc(CONFIG.nickname || CONFIG.babyName)}'s 529" />
-      <label class="f">Link</label><input class="in" data-f="url" type="url" inputmode="url" maxlength="600" value="${esc(p.url)}" placeholder="https://…" />
+      <label class="f">Link or email address</label><input class="in" data-f="url" type="text" inputmode="url" autocapitalize="off" autocorrect="off" maxlength="600" value="${esc((p.url || "").replace(/^mailto:/i, ""))}" placeholder="https://… or name@gmail.com" />
       <label class="f">Note <span class="muted">(optional)</span></label><input class="in" data-f="note" maxlength="160" value="${esc(p.note)}" placeholder="A gift for ${PR.her} future instead of a toy" />
     </div>`;
   openSheet(
     `<h2>Pinned Links</h2>
-     <p class="muted">These sit at the very top of the wishlist for everyone, above Most Wanted. Good for a 529 or a fund. Up to ${MAX_PINS}.</p>
+     <p class="muted">These sit at the very top of the wishlist for everyone, above Most Wanted. Good for a 529, a fund, or an email address so people can write ${PR.her} a note. Up to ${MAX_PINS}.</p>
      <div class="pin-rows"></div>
      <button class="btn ghost small" data-m="add">+ Add another</button>
      <div class="err sheet-err" hidden></div>
@@ -348,7 +349,9 @@ function pinsSheet() {
       const clean = rows.map((p) => ({ id: p.id, title: p.title.trim(), note: p.note.trim(), url: p.url.trim() })).filter((p) => p.title || p.url);
       for (const p of clean) {
         if (!p.title) throw new Error("Give each pinned link a title.");
-        if (!/^https?:\/\/\S+\.\S+/i.test(p.url)) throw new Error(`"${p.title}" needs a full web address starting with https://`);
+        const addr = p.url.replace(/^mailto:/i, "");
+        if (/^[^\s@<>"',;()?&]+@[^\s@<>"',;()?&]+\.[a-z]{2,}$/i.test(addr)) { p.url = `mailto:${addr.toLowerCase()}`; continue; } // an email address
+        if (!/^https?:\/\/\S+\.\S+/i.test(p.url)) throw new Error(`"${p.title}" needs a full web address starting with https://, or an email address.`);
       }
       await store.setPins(clean);
       return clean.length ? "Pinned" : "Pins removed";

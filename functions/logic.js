@@ -538,7 +538,9 @@ function reduce(prev, action, payload, { isOwner, now, priv = null }) {
       if (p.items.length > MAX_PINS) bad(`Up to ${MAX_PINS} pinned links`);
       const items = p.items.map((o) => {
         onlyKeys(o, ["id", "title", "note", "url"], "pin");
-        const link = url(o.url, "Link");
+        // A web page, or an email link ("mailto:" + one address, nothing else, so no hidden subject or extra recipients).
+        const raw = typeof o.url === "string" ? o.url.trim() : "";
+        const link = /^mailto:/i.test(raw) ? `mailto:${cleanEmail(raw.slice(7))}` : url(o.url, "Link");
         if (!link) bad("Each pinned link needs a web address");
         return { id: id(o.id), title: str(o.title, "Title", 60, { required: true }), note: str(o.note, "Note", 160), url: link };
       });
