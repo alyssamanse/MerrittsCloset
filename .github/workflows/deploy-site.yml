@@ -29,7 +29,9 @@ jobs:
         with:
           node-version: 22
       - name: Check the scripts parse
-        run: node --check app.js && node --check store.js && node --check config.js
+        run: node --check app.js && node --check store.js && node --check config.js && node --check outfits/outfits.js
+      - name: Test the outfit rules
+        run: node --test outfits/test/rules.test.mjs
       - name: Install a test browser
         run: |
           npm install --no-save --no-audit --no-fund playwright@1
@@ -56,6 +58,7 @@ jobs:
           mkdir _site
           cp index.html app.js store.js config.js *.png _site/
           cp -r luca _site/       # Luca's wishlist (built from index.html by build_sites.py)
+          mkdir _site/outfits && cp outfits/index.html outfits/*.js _site/outfits/   # Merritt's Outfits (owners only)
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

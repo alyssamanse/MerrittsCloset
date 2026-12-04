@@ -1,6 +1,6 @@
-import { CONFIG } from "./config.js?v=1201-0212";
-import { createFirebaseStore, createDemoStore } from "./store.js?v=1201-0212";
-const BUILD = "1201-0212"; // stamped on each publish, matches the ?v= on the script URLs
+import { CONFIG } from "./config.js?v=1204-1258";
+import { createFirebaseStore, createDemoStore } from "./store.js?v=1204-1258";
+const BUILD = "1204-1258"; // stamped on each publish, matches the ?v= on the script URLs
 
 const SIZES = ["Preemie", "Newborn", "0–3M", "3–6M", "6–9M", "6–12M", "9–12M", "12M", "12–18M", "18M", "18–24M", "2T", "3T", "4T", "5T"];
 const MAIN_TABS = CONFIG.tabs || ["wishlist", "closet", "sizes"];
@@ -869,6 +869,7 @@ function itemCard(i, { inMost = false, draft = false } = {}) {
 
 function closetView() {
   return `
+    ${owner() && CONFIG.site === "merritt" && !selectMode ? `<a class="outfits-link" href="outfits/">👗 Outfit ideas for today <span aria-hidden="true">›</span></a>` : ""}
     <div class="section-title"><h2>What She Has</h2>${owner() ? `<span class="title-links">${selectMode ? "" : photoButton()}${selectMode ? "" : `<button class="link" data-act="import-list">Import List</button>`}${selectMode ? "" : `<button class="link" data-act="backup">Backup</button>`}<button class="link" data-act="select-mode">${selectMode ? "Done" : "Select"}</button></span>` : ""}</div>
     <div class="search">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>

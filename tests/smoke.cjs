@@ -49,6 +49,43 @@ const openSheet = async (p, sel, expectTitle) => {
     must(await f.locator("[data-to=family]").count() === 0 && (await f.locator("main").innerText()).length > 0, "family link broken");
     await f.close();
   });
+  await step("outfits page: owners only, weather + plan give outfits from her closet", async () => {
+    const c = await page(browser, "?demo&admin");
+    const si = c.locator("[data-act=signin]"); if (await si.count()) { await si.first().click(); await c.waitForTimeout(400); }
+    await c.click("[data-tab=closet]"); await c.waitForTimeout(200);
+    must(await c.locator('a.outfits-link[href="outfits/"]').count() === 1, "no outfits link for owners on the Closet tab");
+    await c.close();
+    const t = await page(browser, "outfits/?demo");
+    must(await t.locator("[data-act=signin]").count() === 1 && await t.locator(".outfit").count() === 0, "guests should only see sign in");
+    must(/noindex/.test(await t.locator('meta[name="robots"]').getAttribute("content") || ""), "outfits page can be indexed");
+    await t.click("[data-act=signin]"); await t.waitForTimeout(400);
+    await t.fill("#place-q", "Chicago"); await t.click("form[data-form=search] button"); await t.waitForTimeout(300);
+    await t.click("[data-act=pick-place]"); await t.waitForTimeout(500);
+    must(/41°/.test(await t.locator(".wx-temp").innerText()), "weather not shown");
+    await t.click('[data-act=activity][data-v=park]'); await t.waitForTimeout(200);
+    const n = await t.locator(".outfit").count();
+    must(n >= 2 && n <= 3, `expected 2-3 outfits, got ${n}`);
+    must(await t.locator(".outfit .extra", { hasText: "Oat Sherpa" }).count() >= 1, "cold walk should add the coat");
+    const sets = new Set([(await t.locator(".outfit h3").allInnerTexts()).join("|")]);
+    for (let k = 0; k < 8; k++) { await t.click("[data-act=shuffle]"); await t.waitForTimeout(80); sets.add((await t.locator(".outfit h3").allInnerTexts()).join("|")); }
+    must(sets.size > 1, "shuffle never changed the outfits");
+    // correct a guess
+    const w = t.locator(".outfit-main .warmth").first();
+    must(/guess/.test(await w.innerText()), "warmth should start as a guess");
+    await w.click(); await t.waitForTimeout(100);
+    await t.locator('.warm-pick [data-act=set-warmth][data-v="light"]').first().click(); await t.waitForTimeout(600);
+    must(await t.locator(".toast", { hasText: "Saved as light" }).count() === 1, "warmth not saved");
+    // bedtime: sleepwear only
+    await t.click('[data-act=activity][data-v=bedtime]'); await t.waitForTimeout(200);
+    const what = await t.locator(".outfit .what").allInnerTexts();
+    must(what.length > 0 && what.every((x) => /Zippy|Footie|PJs|Pajamas/.test(x)), "bedtime picked daywear: " + what.join(" | "));
+    must((await t.locator(".tips").innerText()).includes("no hats or loose blankets"), "no safe-sleep note");
+    // plan and place are remembered on this device
+    await t.reload(); await t.waitForSelector("main"); await t.waitForTimeout(500);
+    await t.click("[data-act=signin]"); await t.waitForTimeout(400);
+    must(await t.locator('[data-act=activity][data-v=bedtime][aria-pressed="true"]').count() === 1 && await t.locator(".wx-temp").count() === 1, "plan or place not remembered");
+    await t.close();
+  });
   await step("both sites ask search engines not to list them", async () => {
     for (const path of ["?demo", "luca/?demo"]) {
       const t = await page(browser, path);
