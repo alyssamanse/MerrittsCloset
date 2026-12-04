@@ -40,3 +40,13 @@ test("owner sets a print's colors and print/solid; guests can't; bad values refu
   assert.equal((await call("setLook", { printId: "print_warm0001", colors: [], pattern: null }, { token: "owner" })).status, 200);
   assert.equal(logic.publicView(store.docs[MAIN]).looks, undefined);
 });
+
+test("owner marks a piece too small or too big, and can undo", async () => {
+  setup();
+  assert.equal((await call("setFit", { printId: "print_warm0001", type: "Zippy", fit: "small" })).status, 403);
+  assert.equal((await call("setFit", { printId: "print_warm0001", type: "Zippy", fit: "small" }, { token: "owner" })).status, 200);
+  assert.equal(logic.publicView(store.docs[MAIN]).fits["print_warm0001|Zippy"].fit, "small");
+  assert.equal((await call("setFit", { printId: "print_warm0001", type: "Zippy", fit: "huge" }, { token: "owner" })).status, 400);
+  assert.equal((await call("setFit", { printId: "print_warm0001", type: "Zippy", fit: null }, { token: "owner" })).status, 200);
+  assert.equal(logic.publicView(store.docs[MAIN]).fits, undefined);
+});

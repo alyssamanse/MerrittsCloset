@@ -2,9 +2,9 @@
 // Reads the same wishlist document as Merritt's Closet (one read per visit) and never writes,
 // except an owner's warmth correction, which goes through the same server as everything else.
 // Weather comes straight from Open-Meteo in the browser (free, no key). Location stays on this device.
-import { CONFIG } from "../config.js?v=1204-1326";
-import { createFirebaseStore, createDemoStore } from "../store.js?v=1204-1326";
-import { piecesFrom, suggest, summarize, describe, ACTIVITIES, WARMTHS, COLORS } from "./rules.js?v=1204-1326";
+import { CONFIG } from "../config.js?v=1204-1335";
+import { createFirebaseStore, createDemoStore } from "../store.js?v=1204-1335";
+import { piecesFrom, suggest, summarize, describe, fitOf, BIG_DAYS, ACTIVITIES, WARMTHS, COLORS } from "./rules.js?v=1204-1335";
 
 const isDemo = new URLSearchParams(location.search).has("demo");
 const NAME = CONFIG.babyName || "Merritt";
@@ -20,7 +20,7 @@ let place = load(KEY.place, null);           // { name, lat, lon }
 let wx = { status: place ? "loading" : "none", data: null, at: 0, error: "" };
 let plan = { activity: "errands", day: "today", slot: "now", hours: 2, place: "", car: true, messy: false, favorites: false, ...load(KEY.plan, {}) };
 let seed = Math.floor(Math.random() * 1e9);
-let ui = { search: "", results: null, searching: false, editingPlace: !place, warmFor: "", lookFor: "", lookDraft: null, reading: null };
+let ui = { search: "", results: null, searching: false, editingPlace: !place, warmFor: "", lookFor: "", lookDraft: null, reading: null, fitFor: "" };
 
 // ── light / dark (same switch and setting as Merritt's Closet) ───────
 const isDark = () => document.documentElement.dataset.theme === "dark";
@@ -36,10 +36,15 @@ const themeToggle = () => `<button type="button" class="theme-toggle" role="swit
   <svg class="tt-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.6A8.5 8.5 0 0 1 9.4 3.5a8.5 8.5 0 1 0 11.1 11.1z" fill="currentColor"/></svg></button>`;
 
 let toastTimer;
-function toast(msg) {
+function toast(msg, action) {
   document.querySelector(".toast")?.remove();
-  const t = document.createElement("div"); t.className = "toast"; t.setAttribute("role", "status"); t.textContent = msg;
-  document.body.appendChild(t); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.remove(), 2600);
+  const t = document.createElement("div"); t.className = "toast"; t.setAttribute("role", "status");
+  const span = document.createElement("span"); span.textContent = msg; t.appendChild(span);
+  if (action) {
+    const b = document.createElement("button"); b.className = "toast-btn"; b.type = "button"; b.textContent = action.label;
+    b.addEventListener("click", () => { t.remove(); action.run(); }); t.appendChild(b);
+  }
+  document.body.appendChild(t); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.remove(), action ? 6000 : 2600);
 }
 
 // ── weather (Open-Meteo) ─────────────────────────────────────────────
@@ -155,7 +160,7 @@ function body() {
   if (S.status === "loading" && !S.data) return `<div class="card"><div class="skel"></div><div class="skel" style="margin-top:10px;width:60%"></div></div>`;
   if (!S.user) return `<div class="card gate"><h2>For ${esc(NAME)}'s parents</h2><p class="muted">Sign in to get outfit ideas from ${esc(NAME)}'s closet.</p><button class="btn" data-act="signin">Sign in with Google</button></div>`;
   if (!owner()) return `<div class="card gate"><h2>Just for ${esc(NAME)}'s parents</h2><p class="muted">You're signed in as ${esc(S.user.email || "someone else")}, which isn't on ${esc(NAME)}'s list.</p><button class="btn ghost" data-act="signout">Sign Out</button></div>`;
-  return weatherCard() + planCard() + results() + colorsCard();
+  return weatherCard() + planCard() + results() + fitCard() + colorsCard();
 }
 
 function weatherCard() {
@@ -260,6 +265,40 @@ function lookPicker(p) {
       <button type="button" class="link" data-act="look-cancel">Cancel</button></div>
   </div>`;
 }
+// Too big / too small: that piece leaves the suggestions and the next best takes its place.
+const fitBtn = (p) => `<button type="button" class="fitb" data-act="fit" data-k="${esc(p.key)}" aria-expanded="${ui.fitFor === p.key}">Doesn't fit</button>`;
+function fitPicker(p) {
+  if (ui.fitFor !== p.key) return "";
+  return `<div class="warm-pick" role="group" aria-label="How doesn't it fit?">
+    <button type="button" class="chip small" data-act="set-fit" data-k="${esc(p.key)}" data-v="small">Too small</button>
+    <button type="button" class="chip small" data-act="set-fit" data-k="${esc(p.key)}" data-v="big">Too big</button>
+    <button type="button" class="link small" data-act="fit-cancel">Cancel</button>
+    <div class="small muted" style="flex-basis:100%">Too small hides it for good. Too big hides it for ${BIG_DAYS} days, then tries it again.</div></div>`;
+}
+async function saveFit(key, fit, { quiet = false } = {}) {
+  const [printId, ...rest] = key.split("|"), type = rest.join("|");
+  try {
+    await store.setFit(printId, type, fit);
+    ui.fitFor = ""; render();
+    if (!quiet) toast(fit === "small" ? "Hidden: too small" : fit === "big" ? `Hidden for ${BIG_DAYS} days: too big` : "Back in her outfits",
+      fit ? { label: "Undo", run: () => saveFit(key, null, { quiet: true }) } : null);
+  } catch (e) { toast(e.message || "Couldn't save that."); }
+}
+// Pieces marked as not fitting, and brands with no size saved on the Sizes page.
+function fitCard() {
+  if (!owner() || !S.data) return "";
+  const now = Date.now();
+  const hidden = piecesFrom(S.data, { all: true }).map((p) => ({ p, f: fitOf(S.data, p.key, now), at: S.data.fits?.[p.key]?.at || 0 })).filter((x) => x.f);
+  const noSize = [...new Set(piecesFrom(S.data).filter((p) => !p.size && ["day", "sleep", "layer", "swim", "shoes"].includes(p.role)).map((p) => p.brand || "No brand"))].sort();
+  if (!hidden.length && !noSize.length) return "";
+  const back = (at) => new Date(at + BIG_DAYS * 86400000).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  return `<section class="card" aria-labelledby="fit-h"><h2 id="fit-h">Fit</h2>
+    ${hidden.length ? `<div class="label">Doesn't fit right now</div>${hidden.map(({ p, f, at }) => `
+      <div class="extra">${photo(p)}<div><b>${esc([p.printName || p.brand, p.type].filter(Boolean).join(" "))}</b><span>${f === "small" ? "Too small" : `Too big · tries again ${back(at)}`}</span></div>
+        <span class="extra-tags"><button type="button" class="link small" data-act="unfit" data-k="${esc(p.key)}">Fits now</button></span></div>`).join("")}` : ""}
+    ${noSize.length ? `<div class="label">No size saved</div><p class="small" style="margin:0">${noSize.map(esc).join(", ")}. Add ${noSize.length === 1 ? "its size" : "their sizes"} on the <b>Sizes</b> page of ${esc(NAME)}'s Closet and every piece from ${noSize.length === 1 ? "that brand" : "those brands"} will show it.</p>` : ""}
+  </section>`;
+}
 function outfitCard(o, i) {
   const p = o.main;
   return `<article class="outfit" aria-label="Outfit ${i + 1}">
@@ -267,14 +306,14 @@ function outfitCard(o, i) {
       <div class="info"><div class="num">Outfit ${i + 1}</div>
         <h3>${esc(p.printName || p.brand)}</h3>
         <div class="what">${esc([p.brand && p.printName ? p.brand : "", p.type].filter(Boolean).join(" · "))}</div>
-        <div class="tags">${p.size ? `<span class="tag">${esc(p.size)}</span>` : ""}${p.favorite ? `<span class="tag fav">♥ Favorite</span>` : ""}${warmthBtn(p)}${lookBtn(p)}</div>
-        ${warmPicker(p)}${lookPicker(p)}
+        <div class="tags">${p.size ? `<span class="tag">${esc(p.size)}</span>` : `<span class="tag nosize">Size not saved</span>`}${p.favorite ? `<span class="tag fav">♥ Favorite</span>` : ""}${warmthBtn(p)}${lookBtn(p)}${fitBtn(p)}</div>
+        ${warmPicker(p)}${lookPicker(p)}${fitPicker(p)}
       </div></div>
     ${o.extras.length ? `<div class="extras">${o.extras.map((x) => `
       <div class="extra">${photo(x, x.generic ? "generic" : "")}
         <div><b>${esc(x.generic ? x.label : [x.printName || x.brand, x.type].filter(Boolean).join(" "))}</b><span>${esc([x.why, x.generic ? "" : x.size].filter(Boolean).join(" · "))}</span></div>
-        ${x.generic ? "" : `<span class="extra-tags">${x.role === "layer" ? warmthBtn(x) : ""}${lookBtn(x)}</span>`}
-      </div>${!x.generic && x.role === "layer" ? warmPicker(x) : ""}${x.generic ? "" : lookPicker(x)}`).join("")}</div>` : ""}
+        ${x.generic ? "" : `<span class="extra-tags">${x.role === "layer" ? warmthBtn(x) : ""}${lookBtn(x)}${fitBtn(x)}</span>`}
+      </div>${!x.generic && x.role === "layer" ? warmPicker(x) : ""}${x.generic ? "" : lookPicker(x) + fitPicker(x)}`).join("")}</div>` : ""}
     ${o.why?.length || o.heads?.length ? `<div class="why">${(o.why || []).map((w) => `<div>✓ ${esc(w)}</div>`).join("")}${(o.heads || []).map((w) => `<div class="heads">${esc(w)}</div>`).join("")}</div>` : ""}
   </article>`;
 }
@@ -351,7 +390,11 @@ document.addEventListener("click", async (ev) => {
     case "hours": plan = { ...plan, hours: Number(v) }; break;
     case "where": plan = { ...plan, place: v }; break;
     case "shuffle": seed = (seed * 1103515245 + 12345) >>> 0; ui.warmFor = ""; render(); document.getElementById("res-h")?.scrollIntoView({ block: "start", behavior: "smooth" }); return;
-    case "warmth": ui.warmFor = ui.warmFor === b.dataset.k ? "" : b.dataset.k; ui.lookFor = ""; render(); return;
+    case "warmth": ui.warmFor = ui.warmFor === b.dataset.k ? "" : b.dataset.k; ui.lookFor = ""; ui.fitFor = ""; render(); return;
+    case "fit": ui.fitFor = ui.fitFor === b.dataset.k ? "" : b.dataset.k; ui.warmFor = ""; ui.lookFor = ""; render(); return;
+    case "fit-cancel": ui.fitFor = ""; render(); return;
+    case "set-fit": b.disabled = true; return saveFit(b.dataset.k, v);
+    case "unfit": b.disabled = true; return saveFit(b.dataset.k, null);
     case "look": {
       const k = b.dataset.k;
       if (ui.lookFor === k) { ui.lookFor = ""; render(); return; }

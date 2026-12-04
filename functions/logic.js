@@ -210,7 +210,7 @@ const brandKey = (name) => {
 // Every action changes at most one document. Repeating an action is a no-op
 // (changed: false → no write), which makes client retries safe.
 const GUEST_ACTIONS = new Set(["claim", "unclaim", "subscribe", "addGifted", "editGifted", "removeGifted"]);
-const OWNER_ACTIONS = new Set(["init", "setVisibility", "upsertBrand", "deleteBrand", "upsertItem", "deleteItem", "receive", "upsertPrint", "deletePrint", "upsertToy", "deleteToy", "setFavoriteStyles", "addType", "renameType", "deleteType", "resetClaim", "importBatch", "setColors", "setImages", "setPlan", "deletePlan", "setStock", "upsertFamilyItem", "deleteFamilyItem", "upsertStyleFav", "deleteStyleFav", "bulkCloset", "undoBulkDelete", "confirmSizes", "hideItem", "showItem", "setObsessions", "setPins", "setWarmth", "setLook", "setAutoLooks", "setPhoto", "deleteGifted", "clearGifted"]);
+const OWNER_ACTIONS = new Set(["init", "setVisibility", "upsertBrand", "deleteBrand", "upsertItem", "deleteItem", "receive", "upsertPrint", "deletePrint", "upsertToy", "deleteToy", "setFavoriteStyles", "addType", "renameType", "deleteType", "resetClaim", "importBatch", "setColors", "setImages", "setPlan", "deletePlan", "setStock", "upsertFamilyItem", "deleteFamilyItem", "upsertStyleFav", "deleteStyleFav", "bulkCloset", "undoBulkDelete", "confirmSizes", "hideItem", "showItem", "setObsessions", "setPins", "setWarmth", "setLook", "setAutoLooks", "setFit", "setPhoto", "deleteGifted", "clearGifted"]);
 
 function reduce(prev, action, payload, { isOwner, now, priv = null }) {
   if (!GUEST_ACTIONS.has(action) && !OWNER_ACTIONS.has(action)) bad("Unknown action");
@@ -569,6 +569,23 @@ function reduce(prev, action, payload, { isOwner, now, priv = null }) {
       }
       break;
     }
+    case "setFit": {
+      // Outfit picker: a piece is too small (skip it for good) or too big (skip it for now). null = fits.
+      onlyKeys(p, ["printId", "type", "fit"], "payload");
+      const pid = id(p.printId), type = str(p.type, "Style", 40, { required: true });
+      if (!state.prints[pid]) throw new ApiError(404, "That isn't in her closet anymore.");
+      if (p.fit !== null && p.fit !== "small" && p.fit !== "big") bad("fit must be small, big or null");
+      const k = `${pid}|${type}`;
+      state.fits = state.fits || {};
+      if ((state.fits[k]?.fit ?? null) === p.fit) return same;
+      if (p.fit === null) delete state.fits[k];
+      else {
+        if (!state.fits[k] && Object.keys(state.fits).length >= LIMITS.warmth) for (const key of Object.keys(state.fits)) if (!state.prints[key.split("|")[0]]) delete state.fits[key];
+        if (!state.fits[k] && Object.keys(state.fits).length >= LIMITS.warmth) bad("Too many fit notes");
+        state.fits[k] = { fit: p.fit, at: now };
+      }
+      break;
+    }
     case "setAutoLooks": {
       // Colors read from photos by the server ("Fill in colors"). The owner's own setLook always wins.
       onlyKeys(p, ["looks"], "payload");
@@ -855,7 +872,7 @@ function reduce(prev, action, payload, { isOwner, now, priv = null }) {
 }
 
 // What readers get back from the API. Matches what the Firestore document holds.
-const publicView = (s) => s && { v: s.v, visibility: s.visibility, brands: s.brands, items: s.items, prints: s.prints, toys: s.toys || {}, claims: s.claims, favoriteStyles: s.favoriteStyles || [], typeLists: s.typeLists || {}, ...(s.colors && { colors: s.colors }), plans: s.plans || [], family: s.family || {}, styleFavs: s.styleFavs || {}, ...(s.gifted && Object.keys(s.gifted).length && { gifted: s.gifted }), ...(s.obsessions && { obsessions: s.obsessions }), ...(s.pins?.length && { pins: s.pins }), ...(s.warmth && Object.keys(s.warmth).length && { warmth: s.warmth }), ...(s.looks && Object.keys(s.looks).length && { looks: s.looks }), ...(s.autoLooks && Object.keys(s.autoLooks).length && { autoLooks: s.autoLooks }), ...(s.trash && { trash: { kind: s.trash.kind, at: s.trash.at, count: Object.keys(s.trash.records || {}).length } }) };
+const publicView = (s) => s && { v: s.v, visibility: s.visibility, brands: s.brands, items: s.items, prints: s.prints, toys: s.toys || {}, claims: s.claims, favoriteStyles: s.favoriteStyles || [], typeLists: s.typeLists || {}, ...(s.colors && { colors: s.colors }), plans: s.plans || [], family: s.family || {}, styleFavs: s.styleFavs || {}, ...(s.gifted && Object.keys(s.gifted).length && { gifted: s.gifted }), ...(s.obsessions && { obsessions: s.obsessions }), ...(s.pins?.length && { pins: s.pins }), ...(s.warmth && Object.keys(s.warmth).length && { warmth: s.warmth }), ...(s.looks && Object.keys(s.looks).length && { looks: s.looks }), ...(s.autoLooks && Object.keys(s.autoLooks).length && { autoLooks: s.autoLooks }), ...(s.fits && Object.keys(s.fits).length && { fits: s.fits }), ...(s.trash && { trash: { kind: s.trash.kind, at: s.trash.at, count: Object.keys(s.trash.records || {}).length } }) };
 
 // ── rate limiting (in memory) ───────────────────────────────────────
 // Token buckets. The function runs with max instances = 1, so one process

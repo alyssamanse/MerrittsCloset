@@ -104,7 +104,7 @@ export function hexFamily(hex) {
 }
 const pair = (a, b) => [a, b].sort().join("+");
 const HARMONY = new Set(["green+pink", "pink+purple", "pink+yellow", "blue+yellow", "blue+green", "green+yellow", "purple+yellow", "green+purple", "blue+orange", "blue+pink", "orange+yellow", "blue+purple", "brown+green", "brown+orange", "brown+pink", "cream+green"].map((x) => pair(...x.split("+"))));
-const CLASH = new Set(["orange+pink", "pink+red", "orange+red", "purple+red", "orange+purple", "green+red"].map((x) => pair(...x.split("+"))));
+const CLASH = new Set(["orange+pink", "orange+red", "purple+red", "orange+purple", "green+red"].map((x) => pair(...x.split("+"))));
 const hues = (p) => (p.colors || []).filter((c) => !NEUTRALS.has(c));
 // How well two pieces go together, with a short reason.
 export function colorMatch(a, b) {
@@ -138,8 +138,16 @@ function sizeFor(brand, type) {
   return hit ? hit.size : brand.currentSize || "";
 }
 
-// Every wearable piece in her closet.
-export function piecesFrom(data) {
+// Pieces marked "too big" come back after this long (she grows); "too small" stay out.
+export const BIG_DAYS = 30;
+export function fitOf(data, key, now = Date.now()) {
+  const f = data?.fits?.[key];
+  if (!f) return "";
+  if (f.fit === "small") return "small";
+  return now - (f.at || 0) < BIG_DAYS * 86400000 ? "big" : "";
+}
+// Every wearable piece in her closet (skipping outgrown prints and pieces that don't fit right now).
+export function piecesFrom(data, { now = Date.now(), all = false } = {}) {
   const brands = Object.values(data?.brands || {});
   const fixes = data?.warmth || {}, looks = data?.looks || {}, autos = data?.autoLooks || {};
   const out = [];
@@ -153,6 +161,7 @@ export function piecesFrom(data) {
       : { ...base, lookGuessed: true, lookSource: auto ? "photo" : "name" };
     for (const type of p.types || []) {
       const key = `${p.id}|${type}`;
+      if (!all && fitOf(data, key, now)) continue;
       const role = roleOf(type);
       const guess = guessWarmth(type, `${p.printName || ""} ${p.brand || ""}`);
       out.push({
@@ -208,6 +217,14 @@ export function band(f) {
   return { name: "cold", want: "warm", ok: ["warm", "mid"], layer: true, hat: "warm", extra: true };
 }
 
+// Steady per-piece "randomness": the same seed and piece always get the same nudge, so removing one
+// piece (too big, too small) doesn't reshuffle the other outfits.
+function noise(seed, key) {
+  let h = 2166136261 ^ seed;
+  for (let i = 0; i < key.length; i++) { h ^= key.charCodeAt(i); h = Math.imul(h, 16777619); }
+  h ^= h >>> 13; h = Math.imul(h, 0x5bd1e995); h ^= h >>> 15;
+  return (h >>> 0) / 4294967296;
+}
 // A tiny seeded random, so Shuffle gives a new set but the same seed gives the same set.
 function rng(seed) {
   let s = (seed >>> 0) || 1;
@@ -243,13 +260,13 @@ export function suggest(pieces, weather, outing, { seed = 1, count = 3, herColor
     if ((outing.favorites || act.showOff) && p.favorite) s += 3;
     if (p.role === "swim") s -= 2;
     if (herFams.size && (p.colors || []).some((c) => herFams.has(c))) s += 1.5; // one of "Her Colors"
-    return s + rand() * 2.5;
+    return s + noise(seed, p.key) * 2.5;
   };
   const ranked = bases.map((p) => ({ p, s: score(p) })).sort((a, c) => c.s - a.s);
 
   // Layers, hats and the rest, for the outdoor part.
   const needLayer = !act.bedtime && place !== "inside" && outside.layer;
-  const layers = by("layer").sort((a, c) => (W[c.warmth] - W[a.warmth]) * (outside.name === "cold" || outside.name === "cool" ? 1 : -1) || rand() - 0.5);
+  const layers = by("layer").sort((a, c) => (W[c.warmth] - W[a.warmth]) * (outside.name === "cold" || outside.name === "cool" ? 1 : -1) || noise(seed, a.key) - noise(seed, c.key));
   const hats = by("hat"), shoes = by("shoes"), bows = by("bow"), bibs = by("bib"), sleepLayers = by("sleepLayer"), blankets = by("blanket");
 
   const tips = [];
@@ -273,7 +290,7 @@ export function suggest(pieces, weather, outing, { seed = 1, count = 3, herColor
   const matchWith = (chosen) => (arr) => {
     let best = null, bestScore = -Infinity;
     for (const x of arr) {
-      const sc = chosen.reduce((t, c) => t + colorMatch(c, x).score, 0) + rand() * 1.2;
+      const sc = chosen.reduce((t, c) => t + colorMatch(c, x).score, 0) + noise(seed, `${chosen[0].key}>${x.key}`) * 1.2;
       if (sc > bestScore) { best = x; bestScore = sc; }
     }
     return best;

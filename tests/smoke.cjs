@@ -88,6 +88,17 @@ const openSheet = async (p, sel, expectTitle) => {
     must(await t.locator(".toast", { hasText: /Colors read from \d+ photo/ }).count() === 1, "fill in colors didn't run");
     must((await t.locator("#col-h").locator("xpath=..").innerText()).includes("Every photo has been read"), "colors card didn't update");
     must(await t.locator(".look .g", { hasText: "(from photo)" }).count() >= 1, "photo colors not shown");
+    // too small: that piece leaves the outfits, the next best fills in; Undo brings it back
+    await t.click('[data-act=activity][data-v=home]'); await t.waitForTimeout(200);
+    const before = await t.locator(".outfit h3").allInnerTexts();
+    await t.locator(".outfit-main [data-act=fit]").first().click(); await t.waitForTimeout(100);
+    await t.locator('.outfit-main [data-act=set-fit][data-v="small"]').click(); await t.waitForTimeout(600);
+    const after = await t.locator(".outfit h3").allInnerTexts();
+    must(!after.includes(before[0]) && after.length === before.length, `too small didn't swap it out: ${before} → ${after}`);
+    must(after[0] === before[1], "the other outfits should stay put");
+    must((await t.locator("#fit-h").locator("xpath=..").innerText()).includes("Too small"), "not listed under Fit");
+    await t.locator(".toast [type=button]", { hasText: "Undo" }).click(); await t.waitForTimeout(600);
+    must((await t.locator(".outfit h3").allInnerTexts())[0] === before[0], "undo didn't bring it back");
     // bedtime: sleepwear only
     await t.click('[data-act=activity][data-v=bedtime]'); await t.waitForTimeout(200);
     const what = await t.locator(".outfit .what").allInnerTexts();

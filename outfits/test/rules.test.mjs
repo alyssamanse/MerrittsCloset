@@ -155,3 +155,18 @@ test("photo-read colors beat the name guess; your own colors beat both", () => {
   p = piecesFrom({ ...d, autoLooks: { a: { colors: [], pattern: null, failed: true } } })[0];
   assert.deepEqual(p.colors, ["red"]); assert.equal(p.lookSource, "name");
 });
+
+import { fitOf } from "../rules.js";
+test("too small stays out; too big comes back after 30 days; other outfits stay put", () => {
+  const now = Date.parse("2026-12-04T12:00:00Z");
+  const d = { ...data, fits: { "a|Shorty": { fit: "small", at: now - 1e9 }, "c|Dress": { fit: "big", at: now - 5 * 86400000 }, "e|Two-piece daywear": { fit: "big", at: now - 40 * 86400000 } } };
+  const keys = piecesFrom(d, { now }).map((p) => p.key);
+  assert.ok(!keys.includes("a|Shorty") && !keys.includes("c|Dress") && keys.includes("e|Two-piece daywear"));
+  assert.equal(fitOf(d, "c|Dress", now), "big");
+  assert.equal(piecesFrom(d, { now, all: true }).length, 8);
+  // removing the first pick leaves the others where they were
+  const w = summarize(hourly(70), start, 2);
+  const before = suggest(P, w, { activity: "home" }, { seed: 11 }).outfits.map((o) => o.main.key);
+  const after = suggest(P.filter((p) => p.key !== before[0]), w, { activity: "home" }, { seed: 11 }).outfits.map((o) => o.main.key);
+  assert.deepEqual(after.slice(0, 2), before.slice(1, 3));
+});
