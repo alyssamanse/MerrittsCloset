@@ -1,6 +1,6 @@
-import { CONFIG } from "./config.js?v=1204-1258";
-import { createFirebaseStore, createDemoStore } from "./store.js?v=1204-1258";
-const BUILD = "1204-1258"; // stamped on each publish, matches the ?v= on the script URLs
+import { CONFIG } from "./config.js?v=1204-1310";
+import { createFirebaseStore, createDemoStore } from "./store.js?v=1204-1310";
+const BUILD = "1204-1310"; // stamped on each publish, matches the ?v= on the script URLs
 
 const SIZES = ["Preemie", "Newborn", "0–3M", "3–6M", "6–9M", "6–12M", "9–12M", "12M", "12–18M", "18M", "18–24M", "2T", "3T", "4T", "5T"];
 const MAIN_TABS = CONFIG.tabs || ["wishlist", "closet", "sizes"];

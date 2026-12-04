@@ -75,6 +75,14 @@ const openSheet = async (p, sel, expectTitle) => {
     await w.click(); await t.waitForTimeout(100);
     await t.locator('.warm-pick [data-act=set-warmth][data-v="light"]').first().click(); await t.waitForTimeout(600);
     must(await t.locator(".toast", { hasText: "Saved as light" }).count() === 1, "warmth not saved");
+    // colors: correct a guess, and outfits explain why pieces go together
+    await t.click('[data-act=activity][data-v=dressy]'); await t.click('[data-act=where][data-v=outside]'); await t.waitForTimeout(200);
+    must(await t.locator(".outfit .why").count() >= 1, "no color reasons shown");
+    await t.locator(".outfit-main .look").first().click(); await t.waitForTimeout(100);
+    await t.locator('.look-pick [data-act=look-color][data-v="blue"]').click();
+    await t.locator('.look-pick [data-act=look-pattern][data-v="true"]').click();
+    await t.locator('.look-pick [data-act=look-save]').click(); await t.waitForTimeout(600);
+    must(await t.locator(".toast", { hasText: "Colors saved" }).count() === 1, "colors not saved");
     // bedtime: sleepwear only
     await t.click('[data-act=activity][data-v=bedtime]'); await t.waitForTimeout(200);
     const what = await t.locator(".outfit .what").allInnerTexts();

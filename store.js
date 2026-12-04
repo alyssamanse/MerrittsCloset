@@ -10,7 +10,7 @@
 //   • Retries are capped (2) with backoff, only for transient errors, and every
 //     change is idempotent on the server, so a retry can't double a write.
 //   • Identical in-flight requests are merged (double taps send one request).
-import { CONFIG } from "./config.js?v=1204-1258";
+import { CONFIG } from "./config.js?v=1204-1310";
 
 const SDK = "https://www.gstatic.com/firebasejs/11.0.2";
 const CACHE_KEY = `closet:${CONFIG.wishlistId}`;
@@ -235,6 +235,7 @@ export async function createFirebaseStore() {
     setObsessions: (items) => mutate("setObsessions", { items }),
     setPins: (items) => mutate("setPins", { items }),
     setWarmth: (printId, type, warmth) => mutate("setWarmth", { printId, type, warmth }),
+    setLook: (printId, colors, pattern) => mutate("setLook", { printId, colors, pattern }),
     subscribe: (itemId, email) => mutate("subscribe", { itemId, email }),
     searchPhotos: (kind, id) => call("searchPhotos", { kind, id }),
     setPhoto: (kind, id, image, url) => mutate("setPhoto", { kind, id, image, url }),
@@ -434,6 +435,7 @@ export function createDemoStore() {
       if (!l.some((x) => x.e === email.toLowerCase())) priv.alerts[itemId] = [...l, { e: email.toLowerCase(), at: Date.now() }];
     }),
     setPins: m((items) => { data.pins = items; }),
+    setLook: m((printId, colors, pattern) => { data.looks = data.looks || {}; if (colors.length || pattern !== null) data.looks[printId] = { colors, pattern }; else delete data.looks[printId]; }),
     setWarmth: m((printId, type, warmth) => { data.warmth = data.warmth || {}; const k = `${printId}|${type}`; if (warmth) data.warmth[k] = warmth; else delete data.warmth[k]; }),
     setObsessions: m((items) => { if (JSON.stringify(data.obsessions?.items || []) !== JSON.stringify(items)) data.obsessions = { items, updatedAt: Date.now() }; }),
     bulkCloset: m((kind, ids, op) => {

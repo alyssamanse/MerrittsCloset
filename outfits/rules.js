@@ -43,6 +43,83 @@ export function guessWarmth(type, name) {
   return "mid";
 }
 
+// ── colors ──────────────────────────────────────────────────────────
+// Each print gets up to 3 color families and whether it's a busy print or a solid.
+// Guessed from the name ("Strawberry Patch" → red, print), and the owner can correct it (data.looks).
+export const COLORS = {
+  pink: { label: "Pink", hex: "#F2A7B8" }, red: { label: "Red", hex: "#C8373B" }, orange: { label: "Orange", hex: "#EE8A3C" },
+  yellow: { label: "Yellow", hex: "#F2CE4B" }, green: { label: "Green", hex: "#8FAE7E" }, blue: { label: "Blue", hex: "#8DB4DA" },
+  navy: { label: "Navy", hex: "#22345A" }, purple: { label: "Purple", hex: "#B39DD3" }, brown: { label: "Brown", hex: "#9A6B4B" },
+  cream: { label: "Cream", hex: "#EFE4D2" }, white: { label: "White", hex: "#FFFFFF" }, gray: { label: "Gray", hex: "#A7A9AC" }, black: { label: "Black", hex: "#222222" },
+};
+export const NEUTRALS = new Set(["cream", "white", "gray", "black", "brown", "navy"]);
+const COLOR_WORDS = [
+  ["pink", /\b(pink|blush|rose|rosy|peony|ballet|bubblegum|petal|flamingo|cotton candy|mauve|dusty rose|tutu)\b/],
+  ["red", /\b(red|cherry|cherries|strawberr(y|ies)|ladybugs?|apples?|poppy|poppies|crimson|cranberry|berry|berries|scarlet|candy cane|santa|valentine)\b/],
+  ["orange", /\b(orange|peach|apricot|coral|pumpkins?|clementine|tangerine|rust|terracotta|persimmon|fox|foxes|marigold)\b/],
+  ["yellow", /\b(yellow|lemons?|honey|mustard|butter|buttercup|sunshine|sunflowers?|daffodil|bananas?|ducks?|duckies|bees?|goldenrod|marigold)\b/],
+  ["green", /\b(green|sage|olive|mint|moss|fern|pine|pickles?|clover|shamrock|frogs?|dinos?|dinosaurs?|cactus|leaf|leaves|forest|jade|pistachio|matcha|avocado|eucalyptus|meadow)\b/],
+  ["blue", /\b(blue|sky|ocean|sea|seas|denim|chambray|blueberr(y|ies)|whales?|periwinkle|cornflower|aqua|teal|robin|bluebell|waves?)\b/],
+  ["navy", /\b(navy|midnight|sailor|nautical|indigo)\b/],
+  ["purple", /\b(purple|lavender|lilac|plum|grape|violet|wisteria|amethyst|iris)\b/],
+  ["brown", /\b(brown|cocoa|mocha|chocolate|tan|camel|caramel|toffee|coffee|bears?|teddy|acorns?|hazelnut|walnut|cinnamon|gingerbread|leopard)\b/],
+  ["cream", /\b(cream|oat|oatmeal|ivory|sand|natural|vanilla|bone|ecru|wheat|beige|almond|biscuit|latte|pebble|stone|mushrooms?|toadstools?)\b/],
+  ["white", /\b(white|snow|snowflakes?|pearl|clouds?|cloud|coconut|milk|daisy|daisies)\b/],
+  ["gray", /\b(gr[ae]y|charcoal|slate|fog|silver|ash|elephants?|koala)\b/],
+  ["black", /\b(black|onyx|ink|noir|panda)\b/],
+];
+const MOTIF = /\b(floral|flowers?|stripes?|striped|dots?|polka|check|checks|gingham|plaid|tartan|print|friends|patch|garden|meadow|party|animals?|fruit|confetti|hearts?|stars?|moons?|rainbows?|safari|zoo|farm|woodland|forest|bunn(y|ies)|bears?|dinos?|dinosaurs?|whales?|ducks?|bees?|foxes|toadstools?|mushrooms?|strawberr(y|ies)|cherries|lemons?|apples?|pumpkins?|leopard|snowflakes?|trucks?|cars?|boats?|sailboats?|ditsy|calico|paisley|toile|fair isle|argyle|holiday|christmas|halloween|bows?)\b/;
+// (fabric words don't make something a print)
+export function guessLook(name) {
+  const n = ` ${String(name || "").toLowerCase().replace(/[^a-z ]+/g, " ")} `;
+  const colors = [];
+  for (const [fam, re] of COLOR_WORDS) if (re.test(n) && colors.length < 3) colors.push(fam);
+  // A motif word ("stripe", "bunnies", "floral") means a busy print; just color words ("Oat", "Blush Rib") a solid.
+  // Anything else (like "Mermaids") is unknown until the owner says.
+  const pattern = MOTIF.test(n) ? true : colors.length ? false : null;
+  return { colors, pattern };
+}
+// Map one of "Her Colors" (a hex) to a family, so pieces in her colors can be favored.
+export function hexFamily(hex) {
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || ""); if (!m) return "";
+  const [r, g, b] = m.slice(1).map((x) => parseInt(x, 16) / 255);
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2, d = max - min;
+  const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+  let h = 0;
+  if (d) h = max === r ? 60 * (((g - b) / d) % 6) : max === g ? 60 * ((b - r) / d + 2) : 60 * ((r - g) / d + 4);
+  if (h < 0) h += 360;
+  if (s < 0.12 || d < 0.06) return l > 0.9 ? "white" : l < 0.16 ? "black" : l > 0.8 ? "cream" : "gray";
+  if (h >= 20 && h < 55 && l > 0.78) return "cream";
+  if (h >= 10 && h < 45 && l < 0.45) return "brown";
+  if (h >= 200 && h < 250 && l < 0.32) return "navy";
+  if (l > 0.82 && s < 0.45) return h >= 65 && h < 170 ? "green" : h >= 170 && h < 250 ? "blue" : h >= 250 && h < 330 ? "purple" : h >= 330 || h < 20 ? "pink" : "cream"; // pastels
+  if (h < 12 || h >= 330) return l > 0.7 || s < 0.35 ? "pink" : "red";
+  if (h < 42) return l > 0.78 ? "pink" : "orange";
+  if (h < 65) return "yellow";
+  if (h < 170) return "green";
+  if (h < 250) return "blue";
+  if (h < 290) return "purple";
+  return "pink";
+}
+const pair = (a, b) => [a, b].sort().join("+");
+const HARMONY = new Set(["green+pink", "pink+purple", "pink+yellow", "blue+yellow", "blue+green", "green+yellow", "purple+yellow", "green+purple", "blue+orange", "blue+pink", "orange+yellow", "blue+purple", "brown+green", "brown+orange", "brown+pink", "cream+green"].map((x) => pair(...x.split("+"))));
+const CLASH = new Set(["orange+pink", "pink+red", "orange+red", "purple+red", "orange+purple", "green+red"].map((x) => pair(...x.split("+"))));
+const hues = (p) => (p.colors || []).filter((c) => !NEUTRALS.has(c));
+// How well two pieces go together, with a short reason.
+export function colorMatch(a, b) {
+  const ac = a.colors || [], bc = b.colors || [];
+  if (!ac.length || !bc.length) return { score: 0, why: "" };
+  if (a.pattern && b.pattern) return { score: -4, why: "two busy prints" };
+  const ah = hues(a), bh = hues(b);
+  const shared = ah.find((c) => bh.includes(c));
+  if (shared) return { score: 3, why: `picks up the ${shared}` };
+  if (!bh.length) return { score: 2, why: a.pattern ? `a ${bc[0]} ${b.role === "layer" ? "layer" : "piece"} lets the print shine` : `${bc[0]} goes with everything` };
+  if (!ah.length) return { score: 2, why: `${bh[0]} pops against ${ac[0]}` };
+  for (const x of ah) for (const y of bh) if (CLASH.has(pair(x, y))) return { score: -3, why: `${x} and ${y} can clash` };
+  for (const x of ah) for (const y of bh) if (HARMONY.has(pair(x, y))) return { score: 2, why: `${x} and ${y} go together` };
+  return { score: 0, why: "" };
+}
+
 // ── sizes (mirrors sizeForStyle in app.js) ──────────────────────────
 const BRAND_TAIL = new Set(["co", "company", "inc", "llc", "shop", "store", "boutique", "clothing", "baby", "kids"]);
 export const brandKey = (name) => {
@@ -63,11 +140,13 @@ function sizeFor(brand, type) {
 // Every wearable piece in her closet.
 export function piecesFrom(data) {
   const brands = Object.values(data?.brands || {});
-  const fixes = data?.warmth || {};
+  const fixes = data?.warmth || {}, looks = data?.looks || {};
   const out = [];
   for (const p of Object.values(data?.prints || {})) {
     if (p.outgrown) continue;
     const brand = brands.find((b) => brandKey(b.name) === brandKey(p.brand));
+    const set = looks[p.id], guess = guessLook(p.printName);
+    const look = set ? { colors: set.colors?.length ? set.colors : guess.colors, pattern: set.pattern ?? guess.pattern, lookGuessed: false } : { ...guess, lookGuessed: true };
     for (const type of p.types || []) {
       const key = `${p.id}|${type}`;
       const role = roleOf(type);
@@ -76,6 +155,7 @@ export function piecesFrom(data) {
         key, printId: p.id, type, role, brand: p.brand || "", printName: p.printName || "", image: p.image || "", url: p.url || "",
         favorite: !!p.favorite, size: sizeFor(brand, type),
         warmth: WARMTHS.includes(fixes[key]) ? fixes[key] : guess, guessed: !WARMTHS.includes(fixes[key]),
+        colors: look.colors, pattern: look.pattern, lookGuessed: look.lookGuessed,
       });
     }
   }
@@ -132,7 +212,8 @@ function rng(seed) {
 
 // ── putting outfits together ────────────────────────────────────────
 // outing: { activity, place, car, messy, favorites }  weather: summarize() result or null
-export function suggest(pieces, weather, outing, { seed = 1, count = 3 } = {}) {
+export function suggest(pieces, weather, outing, { seed = 1, count = 3, herColors = [] } = {}) {
+  const herFams = new Set(herColors.map((c) => hexFamily(c.hex)).filter(Boolean));
   const act = ACTIVITIES[outing.activity] || ACTIVITIES.home;
   const place = act.bedtime ? "inside" : outing.place || act.place;
   const out = weather && place !== "inside" ? weather.feelsLo : INDOOR_F;
@@ -157,6 +238,7 @@ export function suggest(pieces, weather, outing, { seed = 1, count = 3 } = {}) {
     if (act.practical) s += /two-piece daywear|separates|romper|shorty/i.test(p.type) ? 2 : /dress|bubble/i.test(p.type) ? -2 : 0;
     if ((outing.favorites || act.showOff) && p.favorite) s += 3;
     if (p.role === "swim") s -= 2;
+    if (herFams.size && (p.colors || []).some((c) => herFams.has(c))) s += 1.5; // one of "Her Colors"
     return s + rand() * 2.5;
   };
   const ranked = bases.map((p) => ({ p, s: score(p) })).sort((a, c) => c.s - a.s);
@@ -183,18 +265,32 @@ export function suggest(pieces, weather, outing, { seed = 1, count = 3 } = {}) {
   }
   if (outing.messy || act.messy) tips.push(act.spare ? "Pack a spare outfit." : "Messy day: a bib, and maybe a spare outfit.");
 
-  const extras = (pick) => {
+  // Of the choices, the one that goes best with what she's already wearing (ties broken at random).
+  const matchWith = (chosen) => (arr) => {
+    let best = null, bestScore = -Infinity;
+    for (const x of arr) {
+      const sc = chosen.reduce((t, c) => t + colorMatch(c, x).score, 0) + rand() * 1.2;
+      if (sc > bestScore) { best = x; bestScore = sc; }
+    }
+    return best;
+  };
+  const extras = (pickAny, main) => {
+    const chosen = [main];
+    const pick = (arr) => { const x = matchWith(chosen)(arr) || pickAny(arr); chosen.push(x); return x; };
     const parts = [];
     if (act.bedtime) {
       if (sleepLayers.length) parts.push({ ...pick(sleepLayers), why: "If the room is cool" });
       return parts;
     }
     if (needLayer) {
-      const l = layers.length ? pick(layers) : null;
+      // Warmest layers first when it's cold, lightest when it's mild; colors decide among those.
+      const tier = layers.length ? layers.filter((x) => x.warmth === layers[0].warmth) : [];
+      const l = tier.length ? pick(tier) : null;
       parts.push(l ? { ...l, why: outing.car ? "For outside (off in the car seat)" : "For outside" } : { generic: true, label: outside.name === "cold" ? "A warm coat or snowsuit" : "A jacket or cardigan", why: "Not in her closet yet" });
     }
     if (place !== "inside" && outside.hat) {
-      const h = hats.find((x) => (outside.hat === "sun" ? x.warmth !== "warm" : x.warmth !== "light"));
+      const ok = hats.filter((x) => (outside.hat === "sun" ? x.warmth !== "warm" : x.warmth !== "light"));
+      const h = ok.length ? pick(ok) : null;
       parts.push(h ? { ...h, why: outside.hat === "sun" ? "Sun hat" : "Warm hat" } : { generic: true, label: outside.hat === "sun" ? "A sun hat" : "A warm hat", why: "Not in her closet yet" });
     }
     if (place !== "inside" && baseTemp < 68) parts.push({ generic: true, label: "Socks", why: "Warm feet" });
@@ -213,7 +309,8 @@ export function suggest(pieces, weather, outing, { seed = 1, count = 3 } = {}) {
     used.add(p.key);
     let n = outfits.length;
     const pick = (arr) => arr[(n + Math.floor(rand() * arr.length)) % arr.length];
-    outfits.push({ main: p, extras: extras(pick) });
+    const ex = extras(pick, p);
+    outfits.push({ main: p, extras: ex, ...colorNotes(p, ex) });
   }
 
   // Nothing fits the weather well? Say so rather than pretend.
@@ -224,6 +321,20 @@ export function suggest(pieces, weather, outing, { seed = 1, count = 3 } = {}) {
 
   return { outfits, tips, place, baseTemp, band: b.name, outsideBand: outside.name, warning };
 }
+
+// Why the pieces go together (or a heads-up when nothing better was in her closet).
+function colorNotes(main, extras) {
+  const notes = [], warns = [];
+  for (const x of extras) {
+    if (x.generic) continue;
+    const m = colorMatch(main, x);
+    const name = (x.type || "").toLowerCase();
+    if (m.score > 0 && m.why) notes.push(`${cap(name)} ${m.why}`);
+    if (m.score < 0) warns.push(m.why === "two busy prints" ? `The ${name} is a print too. A solid would look calmer.` : `Heads-up: ${m.why}.`);
+  }
+  return { why: notes.slice(0, 2), heads: warns.slice(0, 1) };
+}
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 // Open-Meteo weather codes in plain words.
 export function describe(code) {

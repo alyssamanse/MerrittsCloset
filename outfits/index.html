@@ -116,6 +116,19 @@
   .extra b { display: block; font-size: 15px; line-height: 1.25; }
   .extra span { font-size: 13px; color: var(--taupe); }
   .extra .warmth { margin-left: auto; flex: none; }
+  .look { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; font-weight: 800; padding: 3px 9px; border-radius: 999px; border: 1px dashed var(--blush-2); background: none; color: var(--cocoa); cursor: pointer; }
+  .look.set { border-style: solid; }
+  .look .g { font-weight: 700; color: var(--taupe); }
+  .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 1px solid rgba(0,0,0,.18); }
+  :root[data-theme="dark"] .dot { border-color: rgba(255,255,255,.25); }
+  .look-pick { margin-top: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+  .swatches { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .sw { width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgba(0,0,0,.2); cursor: pointer; padding: 0; }
+  .sw[aria-pressed="true"] { outline: 3px solid var(--rose); outline-offset: 2px; }
+  .extra-tags { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; }
+  .extra .extra-tags .warmth { margin-left: 0; }
+  .why { padding: 10px 14px; border-top: 1px solid var(--line); font-size: 14px; color: var(--moss); font-weight: 700; display: grid; gap: 3px; }
+  .why .heads { color: var(--warn); }
   .shuffle { display: flex; justify-content: center; margin-top: 18px; }
 
   .gate { text-align: center; padding: 26px 18px; }
@@ -130,6 +143,6 @@
 </head>
 <body>
   <main id="app"><div class="wrap"><p class="muted" style="text-align:center;padding-top:80px">Loading…</p></div></main>
-  <script type="module" src="outfits.js?v=1204-1258"></script>
+  <script type="module" src="outfits.js?v=1204-1310"></script>
 </body>
 </html>

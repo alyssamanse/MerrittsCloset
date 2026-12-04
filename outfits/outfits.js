@@ -2,9 +2,9 @@
 // Reads the same wishlist document as Merritt's Closet (one read per visit) and never writes,
 // except an owner's warmth correction, which goes through the same server as everything else.
 // Weather comes straight from Open-Meteo in the browser (free, no key). Location stays on this device.
-import { CONFIG } from "../config.js?v=1204-1258";
-import { createFirebaseStore, createDemoStore } from "../store.js?v=1204-1258";
-import { piecesFrom, suggest, summarize, describe, ACTIVITIES, WARMTHS } from "./rules.js?v=1204-1258";
+import { CONFIG } from "../config.js?v=1204-1310";
+import { createFirebaseStore, createDemoStore } from "../store.js?v=1204-1310";
+import { piecesFrom, suggest, summarize, describe, ACTIVITIES, WARMTHS, COLORS } from "./rules.js?v=1204-1310";
 
 const isDemo = new URLSearchParams(location.search).has("demo");
 const NAME = CONFIG.babyName || "Merritt";
@@ -20,7 +20,7 @@ let place = load(KEY.place, null);           // { name, lat, lon }
 let wx = { status: place ? "loading" : "none", data: null, at: 0, error: "" };
 let plan = { activity: "errands", day: "today", slot: "now", hours: 2, place: "", car: true, messy: false, favorites: false, ...load(KEY.plan, {}) };
 let seed = Math.floor(Math.random() * 1e9);
-let ui = { search: "", results: null, searching: false, editingPlace: !place, warmFor: "" };
+let ui = { search: "", results: null, searching: false, editingPlace: !place, warmFor: "", lookFor: "", lookDraft: null };
 
 // ── light / dark (same switch and setting as Merritt's Closet) ───────
 const isDark = () => document.documentElement.dataset.theme === "dark";
@@ -212,7 +212,7 @@ function results() {
   const pieces = piecesFrom(S.data);
   const hours = plan.hours, start = startMs();
   const weather = act.bedtime ? null : summarize(wx.data.hourly, start, hours);
-  const r = suggest(pieces, weather, { ...plan, place: plan.place || act.place }, { seed });
+  const r = suggest(pieces, weather, { ...plan, place: plan.place || act.place }, { seed, herColors: S.data.colors || [] });
   lastResult = r;
   const [words, icon] = weather ? describe(weather.code) : ["", ""];
   const line = act.bedtime ? "Tonight"
@@ -241,6 +241,25 @@ function warmPicker(p) {
     ${WARMTHS.map((w) => `<button type="button" class="chip small" data-act="set-warmth" data-k="${esc(p.key)}" data-v="${w}" aria-pressed="${!p.guessed && p.warmth === w}">${WARM_LABEL[w]}</button>`).join("")}
     ${p.guessed ? "" : `<button type="button" class="link small" data-act="set-warmth" data-k="${esc(p.key)}" data-v="">Use the guess</button>`}</div>`;
 }
+// Colors: dots for what we think the print is; tap to correct.
+function lookBtn(p) {
+  const dots = (p.colors || []).map((c) => `<i class="dot" style="background:${COLORS[c].hex}" title="${COLORS[c].label}"></i>`).join("");
+  const kind = p.pattern === true ? "Print" : p.pattern === false ? "Solid" : "";
+  const label = dots || kind ? `${dots}${kind ? `<span>${kind}</span>` : ""}` : `<span>Colors?</span>`;
+  return `<button type="button" class="look${p.lookGuessed ? "" : " set"}" data-act="look" data-k="${esc(p.key)}" aria-expanded="${ui.lookFor === p.key}" aria-label="Colors: ${esc((p.colors || []).join(", ") || "not set")}${kind ? `, ${kind.toLowerCase()}` : ""}${p.lookGuessed ? " (guess). Tap to correct." : ". Tap to change."}">${label}${p.lookGuessed && (dots || kind) ? `<span class="g">(guess)</span>` : ""}</button>`;
+}
+function lookPicker(p) {
+  if (ui.lookFor !== p.key || !ui.lookDraft) return "";
+  const d = ui.lookDraft;
+  return `<div class="look-pick" role="group" aria-label="Colors of ${esc(p.printName || p.type)}">
+    <div class="small muted">Main colors (up to 3)</div>
+    <div class="swatches">${Object.entries(COLORS).map(([k, c]) => `<button type="button" class="sw" data-act="look-color" data-v="${k}" aria-pressed="${d.colors.includes(k)}" aria-label="${c.label}" title="${c.label}" style="background:${c.hex}"></button>`).join("")}</div>
+    <div class="chips" style="margin-top:8px">${[[true, "Busy print"], [false, "Solid"], [null, "Not sure"]].map(([v, l]) => `<button type="button" class="chip small" data-act="look-pattern" data-v="${v}" aria-pressed="${d.pattern === v}">${l}</button>`).join("")}</div>
+    <div class="row" style="margin-top:10px"><button type="button" class="btn" data-act="look-save" data-k="${esc(p.key)}">Save</button>
+      ${p.lookGuessed ? "" : `<button type="button" class="link" data-act="look-reset" data-k="${esc(p.key)}">Use the guess</button>`}
+      <button type="button" class="link" data-act="look-cancel">Cancel</button></div>
+  </div>`;
+}
 function outfitCard(o, i) {
   const p = o.main;
   return `<article class="outfit" aria-label="Outfit ${i + 1}">
@@ -248,14 +267,15 @@ function outfitCard(o, i) {
       <div class="info"><div class="num">Outfit ${i + 1}</div>
         <h3>${esc(p.printName || p.brand)}</h3>
         <div class="what">${esc([p.brand && p.printName ? p.brand : "", p.type].filter(Boolean).join(" · "))}</div>
-        <div class="tags">${p.size ? `<span class="tag">${esc(p.size)}</span>` : ""}${p.favorite ? `<span class="tag fav">♥ Favorite</span>` : ""}${warmthBtn(p)}</div>
-        ${warmPicker(p)}
+        <div class="tags">${p.size ? `<span class="tag">${esc(p.size)}</span>` : ""}${p.favorite ? `<span class="tag fav">♥ Favorite</span>` : ""}${warmthBtn(p)}${lookBtn(p)}</div>
+        ${warmPicker(p)}${lookPicker(p)}
       </div></div>
     ${o.extras.length ? `<div class="extras">${o.extras.map((x) => `
       <div class="extra">${photo(x, x.generic ? "generic" : "")}
         <div><b>${esc(x.generic ? x.label : [x.printName || x.brand, x.type].filter(Boolean).join(" "))}</b><span>${esc([x.why, x.generic ? "" : x.size].filter(Boolean).join(" · "))}</span></div>
-        ${!x.generic && x.role === "layer" ? warmthBtn(x) : ""}
-      </div>${!x.generic && x.role === "layer" ? warmPicker(x) : ""}`).join("")}</div>` : ""}
+        ${x.generic ? "" : `<span class="extra-tags">${x.role === "layer" ? warmthBtn(x) : ""}${lookBtn(x)}</span>`}
+      </div>${!x.generic && x.role === "layer" ? warmPicker(x) : ""}${x.generic ? "" : lookPicker(x)}`).join("")}</div>` : ""}
+    ${o.why?.length || o.heads?.length ? `<div class="why">${(o.why || []).map((w) => `<div>✓ ${esc(w)}</div>`).join("")}${(o.heads || []).map((w) => `<div class="heads">${esc(w)}</div>`).join("")}</div>` : ""}
   </article>`;
 }
 
@@ -284,7 +304,29 @@ document.addEventListener("click", async (ev) => {
     case "hours": plan = { ...plan, hours: Number(v) }; break;
     case "where": plan = { ...plan, place: v }; break;
     case "shuffle": seed = (seed * 1103515245 + 12345) >>> 0; ui.warmFor = ""; render(); document.getElementById("res-h")?.scrollIntoView({ block: "start", behavior: "smooth" }); return;
-    case "warmth": ui.warmFor = ui.warmFor === b.dataset.k ? "" : b.dataset.k; render(); return;
+    case "warmth": ui.warmFor = ui.warmFor === b.dataset.k ? "" : b.dataset.k; ui.lookFor = ""; render(); return;
+    case "look": {
+      const k = b.dataset.k;
+      if (ui.lookFor === k) { ui.lookFor = ""; render(); return; }
+      const p = piecesFrom(S.data).find((x) => x.key === k);
+      ui = { ...ui, lookFor: k, warmFor: "", lookDraft: { colors: [...(p?.colors || [])], pattern: p?.pattern ?? null } };
+      render(); return;
+    }
+    case "look-color": {
+      const c = ui.lookDraft.colors, i = c.indexOf(v);
+      if (i >= 0) c.splice(i, 1); else if (c.length < 3) c.push(v); else toast("Up to 3 colors");
+      render(); return;
+    }
+    case "look-pattern": ui.lookDraft.pattern = v === "true" ? true : v === "false" ? false : null; render(); return;
+    case "look-cancel": ui.lookFor = ""; render(); return;
+    case "look-save": case "look-reset": {
+      const printId = b.dataset.k.split("|")[0];
+      const colors = a === "look-reset" ? [] : ui.lookDraft.colors, pattern = a === "look-reset" ? null : ui.lookDraft.pattern;
+      b.disabled = true;
+      try { await store.setLook(printId, colors, pattern); ui.lookFor = ""; toast(a === "look-reset" ? "Back to the guess" : "Colors saved"); }
+      catch (e) { toast(e.message || "Couldn't save that."); }
+      render(); return;
+    }
     case "set-warmth": {
       const [printId, ...rest] = b.dataset.k.split("|");
       b.disabled = true;

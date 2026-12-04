@@ -27,3 +27,16 @@ test("guests can't, and bad values are refused", async () => {
   assert.equal((await call("setWarmth", { printId: "print_warm0001", type: "Zippy", warmth: "warm", x: 1 }, { token: "owner" })).status, 400);
   assert.equal(store.docs[MAIN].warmth, undefined);
 });
+
+test("owner sets a print's colors and print/solid; guests can't; bad values refused", async () => {
+  setup();
+  assert.equal((await call("setLook", { printId: "print_warm0001", colors: ["pink", "green"], pattern: true }, { token: "owner" })).status, 200);
+  assert.deepEqual(logic.publicView(store.docs[MAIN]).looks.print_warm0001, { colors: ["pink", "green"], pattern: true });
+  assert.equal((await call("setLook", { printId: "print_warm0001", colors: ["pink"], pattern: false })).status, 403);
+  assert.equal((await call("setLook", { printId: "print_warm0001", colors: ["chartreuse"], pattern: false }, { token: "owner" })).status, 400);
+  assert.equal((await call("setLook", { printId: "print_warm0001", colors: ["pink", "red", "blue", "navy"], pattern: false }, { token: "owner" })).status, 400);
+  assert.equal((await call("setLook", { printId: "print_warm0001", colors: [], pattern: "yes" }, { token: "owner" })).status, 400);
+  assert.equal((await call("setLook", { printId: "print_nope0001", colors: [], pattern: null }, { token: "owner" })).status, 404);
+  assert.equal((await call("setLook", { printId: "print_warm0001", colors: [], pattern: null }, { token: "owner" })).status, 200);
+  assert.equal(logic.publicView(store.docs[MAIN]).looks, undefined);
+});

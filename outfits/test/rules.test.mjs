@@ -99,3 +99,49 @@ test("an empty closet says so", () => {
   assert.match(suggest([], null, { activity: "home" }).warning, /empty/);
   assert.equal(band(30).name, "cold");
 });
+
+import { guessLook, hexFamily, colorMatch } from "../rules.js";
+
+test("color guesses from print names", () => {
+  assert.deepEqual(guessLook("Strawberry Patch"), { colors: ["red"], pattern: true });
+  assert.deepEqual(guessLook("Oat Sherpa"), { colors: ["cream"], pattern: false });
+  assert.deepEqual(guessLook("Mermaids"), { colors: [], pattern: null });
+  assert.equal(hexFamily("#8A5560"), "pink");
+  assert.equal(hexFamily("#22345A"), "navy");
+  assert.equal(hexFamily("#E3E6D3"), "green");
+});
+
+test("pairing rules: echo a color, neutrals with prints, no two busy prints, avoid clashes", () => {
+  const strawb = { colors: ["red", "pink"], pattern: true }, pinkBow = { colors: ["pink"], pattern: false, role: "bow" };
+  assert.ok(colorMatch(strawb, pinkBow).score > 0 && /pink/.test(colorMatch(strawb, pinkBow).why));
+  assert.ok(colorMatch(strawb, { colors: ["cream"], pattern: false, role: "layer" }).score > 0);
+  assert.equal(colorMatch(strawb, { colors: ["green"], pattern: true }).score, -4);
+  assert.ok(colorMatch({ colors: ["pink"], pattern: false }, { colors: ["orange"], pattern: false }).score < 0);
+  assert.ok(colorMatch({ colors: ["pink"], pattern: false }, { colors: ["green"], pattern: false }).score > 0);
+  assert.equal(colorMatch({ colors: [], pattern: null }, pinkBow).score, 0);
+});
+
+test("outfits pick the bow and layer that go with the main piece, and say why", () => {
+  const d = {
+    prints: {
+      m: { id: "m", brand: "X", printName: "Strawberry Patch", types: ["Dress"] },
+      b1: { id: "b1", brand: "X", printName: "Orange Gingham", types: ["Bow"] },
+      b2: { id: "b2", brand: "X", printName: "Blush", types: ["Bow"] },
+      l1: { id: "l1", brand: "X", printName: "Floral Garden", types: ["Outerwear"] },
+      l2: { id: "l2", brand: "X", printName: "Oat Sherpa", types: ["Outerwear"] },
+    },
+  };
+  const pcs = piecesFrom(d);
+  const w = summarize(hourly(50), start, 2);
+  for (let s = 1; s < 8; s++) {
+    const o = suggest(pcs, w, { activity: "dressy", place: "outside" }, { seed: s }).outfits[0];
+    assert.ok(o.extras.some((x) => x.printId === "b2"), "pink bow should win");
+    assert.ok(o.extras.some((x) => x.printId === "l2"), "solid oat layer should win over a second print");
+    assert.ok(o.why.length >= 1);
+  }
+});
+
+test("owner color corrections win over the guess, and her colors get a nudge", () => {
+  const p = piecesFrom({ prints: { a: { id: "a", printName: "Mermaids", types: ["Romper"] } }, looks: { a: { colors: ["blue", "purple"], pattern: true } } })[0];
+  assert.deepEqual(p.colors, ["blue", "purple"]); assert.equal(p.lookGuessed, false);
+});
