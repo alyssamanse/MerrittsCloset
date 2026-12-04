@@ -2,9 +2,9 @@
 // Reads the same wishlist document as Merritt's Closet (one read per visit) and never writes,
 // except an owner's warmth correction, which goes through the same server as everything else.
 // Weather comes straight from Open-Meteo in the browser (free, no key). Location stays on this device.
-import { CONFIG } from "../config.js?v=1204-1310";
-import { createFirebaseStore, createDemoStore } from "../store.js?v=1204-1310";
-import { piecesFrom, suggest, summarize, describe, ACTIVITIES, WARMTHS, COLORS } from "./rules.js?v=1204-1310";
+import { CONFIG } from "../config.js?v=1204-1326";
+import { createFirebaseStore, createDemoStore } from "../store.js?v=1204-1326";
+import { piecesFrom, suggest, summarize, describe, ACTIVITIES, WARMTHS, COLORS } from "./rules.js?v=1204-1326";
 
 const isDemo = new URLSearchParams(location.search).has("demo");
 const NAME = CONFIG.babyName || "Merritt";
@@ -20,7 +20,7 @@ let place = load(KEY.place, null);           // { name, lat, lon }
 let wx = { status: place ? "loading" : "none", data: null, at: 0, error: "" };
 let plan = { activity: "errands", day: "today", slot: "now", hours: 2, place: "", car: true, messy: false, favorites: false, ...load(KEY.plan, {}) };
 let seed = Math.floor(Math.random() * 1e9);
-let ui = { search: "", results: null, searching: false, editingPlace: !place, warmFor: "", lookFor: "", lookDraft: null };
+let ui = { search: "", results: null, searching: false, editingPlace: !place, warmFor: "", lookFor: "", lookDraft: null, reading: null };
 
 // ── light / dark (same switch and setting as Merritt's Closet) ───────
 const isDark = () => document.documentElement.dataset.theme === "dark";
@@ -155,7 +155,7 @@ function body() {
   if (S.status === "loading" && !S.data) return `<div class="card"><div class="skel"></div><div class="skel" style="margin-top:10px;width:60%"></div></div>`;
   if (!S.user) return `<div class="card gate"><h2>For ${esc(NAME)}'s parents</h2><p class="muted">Sign in to get outfit ideas from ${esc(NAME)}'s closet.</p><button class="btn" data-act="signin">Sign in with Google</button></div>`;
   if (!owner()) return `<div class="card gate"><h2>Just for ${esc(NAME)}'s parents</h2><p class="muted">You're signed in as ${esc(S.user.email || "someone else")}, which isn't on ${esc(NAME)}'s list.</p><button class="btn ghost" data-act="signout">Sign Out</button></div>`;
-  return weatherCard() + planCard() + results();
+  return weatherCard() + planCard() + results() + colorsCard();
 }
 
 function weatherCard() {
@@ -246,7 +246,7 @@ function lookBtn(p) {
   const dots = (p.colors || []).map((c) => `<i class="dot" style="background:${COLORS[c].hex}" title="${COLORS[c].label}"></i>`).join("");
   const kind = p.pattern === true ? "Print" : p.pattern === false ? "Solid" : "";
   const label = dots || kind ? `${dots}${kind ? `<span>${kind}</span>` : ""}` : `<span>Colors?</span>`;
-  return `<button type="button" class="look${p.lookGuessed ? "" : " set"}" data-act="look" data-k="${esc(p.key)}" aria-expanded="${ui.lookFor === p.key}" aria-label="Colors: ${esc((p.colors || []).join(", ") || "not set")}${kind ? `, ${kind.toLowerCase()}` : ""}${p.lookGuessed ? " (guess). Tap to correct." : ". Tap to change."}">${label}${p.lookGuessed && (dots || kind) ? `<span class="g">(guess)</span>` : ""}</button>`;
+  return `<button type="button" class="look${p.lookGuessed ? "" : " set"}" data-act="look" data-k="${esc(p.key)}" aria-expanded="${ui.lookFor === p.key}" aria-label="Colors: ${esc((p.colors || []).join(", ") || "not set")}${kind ? `, ${kind.toLowerCase()}` : ""}${p.lookGuessed ? " (guess). Tap to correct." : ". Tap to change."}">${label}${p.lookGuessed && (dots || kind) ? `<span class="g">${p.lookSource === "photo" ? "(from photo)" : "(guess)"}</span>` : ""}</button>`;
 }
 function lookPicker(p) {
   if (ui.lookFor !== p.key || !ui.lookDraft) return "";
@@ -277,6 +277,53 @@ function outfitCard(o, i) {
       </div>${!x.generic && x.role === "layer" ? warmPicker(x) : ""}${x.generic ? "" : lookPicker(x)}`).join("")}</div>` : ""}
     ${o.why?.length || o.heads?.length ? `<div class="why">${(o.why || []).map((w) => `<div>✓ ${esc(w)}</div>`).join("")}${(o.heads || []).map((w) => `<div class="heads">${esc(w)}</div>`).join("")}</div>` : ""}
   </article>`;
+}
+
+// ── "Fill in colors": read each print's photo on the server ───────────
+function colorStats() {
+  const prints = Object.values(S.data?.prints || {}).filter((p) => !p.outgrown);
+  const looks = S.data?.looks || {}, autos = S.data?.autoLooks || {};
+  const yours = prints.filter((p) => looks[p.id]);
+  const hasPhoto = (p) => (isDemo ? /^(https:|data:image)/i : /^https:/i).test(p.image || "");
+  const withPhoto = prints.filter((p) => !looks[p.id] && hasPhoto(p));
+  return {
+    total: prints.length, yours: yours.length,
+    read: withPhoto.filter((p) => autos[p.id]?.colors?.length).length,
+    failed: withPhoto.filter((p) => autos[p.id]?.failed).length,
+    todo: withPhoto.filter((p) => !autos[p.id]),
+    all: withPhoto,
+    noPhoto: prints.filter((p) => !looks[p.id] && !hasPhoto(p)).length,
+  };
+}
+function colorsCard() {
+  if (!owner() || !S.data) return "";
+  const st = colorStats(), r = ui.reading;
+  const lines = [`${st.total} prints she can wear`, st.yours && `${st.yours} with colors you set`, st.read && `${st.read} read from photos`, st.failed && `${st.failed} photos couldn't be read`, st.noPhoto && `${st.noPhoto} without a photo (guessed from the name)`].filter(Boolean);
+  return `<section class="card" aria-labelledby="col-h"><h2 id="col-h">Closet colors</h2>
+    <p class="muted small" style="margin:0 0 10px">${lines.join(" · ")}</p>
+    ${r ? `<div class="progress" role="status">Reading photos… ${r.done} of ${r.total}</div>`
+      : st.todo.length ? `<button class="btn wide" data-act="read-colors">🎨 Fill in colors from ${st.todo.length} photo${st.todo.length === 1 ? "" : "s"}</button>
+        <p class="muted small" style="margin:8px 0 0">Reads the main colors and whether it's a print or a solid. Colors you've set are never changed.</p>`
+      : `<p class="small" style="margin:0">✓ Every photo has been read.${st.all.length ? ` <button class="link" data-act="read-colors" data-v="all">Read them again</button>` : ""}</p>`}
+  </section>`;
+}
+async function readColors(all) {
+  const st = colorStats(), list = (all ? st.all : st.todo).map((p) => p.id);
+  if (!list.length) return;
+  ui.reading = { done: 0, total: list.length }; render();
+  let read = 0;
+  try {
+    for (let i = 0; i < list.length; i += 24) {
+      let tries = 0;
+      for (;;) {
+        try { const r = await store.readColors(list.slice(i, i + 24)); read += r.read || 0; break; }
+        catch (e) { if (e.status === 429 && tries++ < 3) { await new Promise((res) => setTimeout(res, (e.retryAfter || 20) * 1000)); continue; } throw e; }
+      }
+      ui.reading = { done: Math.min(list.length, i + 24), total: list.length }; render();
+    }
+    toast(`Colors read from ${read} photo${read === 1 ? "" : "s"}`);
+  } catch (e) { toast(e.message || "Couldn't read the photos. Try again."); }
+  ui.reading = null; render();
 }
 
 // ── taps ─────────────────────────────────────────────────────────────
@@ -319,6 +366,7 @@ document.addEventListener("click", async (ev) => {
     }
     case "look-pattern": ui.lookDraft.pattern = v === "true" ? true : v === "false" ? false : null; render(); return;
     case "look-cancel": ui.lookFor = ""; render(); return;
+    case "read-colors": return readColors(v === "all");
     case "look-save": case "look-reset": {
       const printId = b.dataset.k.split("|")[0];
       const colors = a === "look-reset" ? [] : ui.lookDraft.colors, pattern = a === "look-reset" ? null : ui.lookDraft.pattern;

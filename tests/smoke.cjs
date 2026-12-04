@@ -83,6 +83,11 @@ const openSheet = async (p, sel, expectTitle) => {
     await t.locator('.look-pick [data-act=look-pattern][data-v="true"]').click();
     await t.locator('.look-pick [data-act=look-save]').click(); await t.waitForTimeout(600);
     must(await t.locator(".toast", { hasText: "Colors saved" }).count() === 1, "colors not saved");
+    // fill in colors from photos
+    await t.click("[data-act=read-colors]"); await t.waitForTimeout(900);
+    must(await t.locator(".toast", { hasText: /Colors read from \d+ photo/ }).count() === 1, "fill in colors didn't run");
+    must((await t.locator("#col-h").locator("xpath=..").innerText()).includes("Every photo has been read"), "colors card didn't update");
+    must(await t.locator(".look .g", { hasText: "(from photo)" }).count() >= 1, "photo colors not shown");
     // bedtime: sleepwear only
     await t.click('[data-act=activity][data-v=bedtime]'); await t.waitForTimeout(200);
     const what = await t.locator(".outfit .what").allInnerTexts();

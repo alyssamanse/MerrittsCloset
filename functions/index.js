@@ -20,6 +20,7 @@ const { reduce, sizeForStyle, brandKey, MAX_STOCK_RESULTS, reducePrivate, PRIVAT
 const crypto = require("crypto");
 const { importLink, checkStock } = require("./importer");
 const { findPhotoChoices } = require("./photos");
+const { lookFromUrl } = require("./colors");
 const { sendDueAlerts, buildClaimEmail, resendSend } = require("./alerts");
 const { OAuth2Client } = require("google-auth-library");
 
@@ -62,6 +63,7 @@ const CRON_ITEMS = 150, CRON_PARALLEL = 6, CRON_BUDGET_MS = 240000;
 const oidc = new OAuth2Client();
 const MAX_BODY = 16 * 1024;
 const LOOKUP_MAX = 10;
+const COLOR_MAX = 24; // photos per "Fill in colors" call
 
 if (!admin.apps.length) admin.initializeApp();
 const db = admin.firestore();
@@ -241,6 +243,35 @@ functions.http("api", async (req, res) => {
         choices: r.choices.map((c) => ({ image: trim(c.image, 600), url: trim(c.url, 600), title: trim(c.title, 120), source: c.source })),
         searched: r.searched, webConfigured: r.webConfigured,
       });
+    }
+
+    // Owner-only: read the main colors from each print's photo ("Fill in colors" on the outfits page).
+    // Up to COLOR_MAX photos per call, 6 at a time, 9 s each; the results are saved in one write.
+    if (action === "readColors") {
+      if (!owner) throw new ApiError(403, "Only the owner can do that.");
+      limit("colors", RATES.colors);
+      if (!payload || typeof payload !== "object" || Array.isArray(payload)) throw new ApiError(400, "Bad request");
+      for (const k of Object.keys(payload)) if (k !== "ids") throw new ApiError(400, `Unexpected field "${k}"`);
+      const ids = payload.ids;
+      if (!Array.isArray(ids) || !ids.length || ids.length > COLOR_MAX || !ids.every((x) => typeof x === "string" && /^[A-Za-z0-9_-]{2,40}$/.test(x))) throw new ApiError(400, `Send 1 to ${COLOR_MAX} ids`);
+      const ref = db.collection("wishlists").doc(ENV.wishlistId);
+      const snap = await ref.get();
+      if (!snap.exists) throw new ApiError(404, "This wishlist isn't set up yet.");
+      const prints = ids.map((x) => snap.data().prints?.[x]).filter((r) => r && /^https:/i.test(r.image || ""));
+      const looks = [];
+      for (let i = 0; i < prints.length; i += 6) {
+        looks.push(...(await Promise.all(prints.slice(i, i + 6).map(async (r) => {
+          try { const l = await lookFromUrl(r.image); return { id: r.id, colors: l.colors, pattern: l.pattern }; }
+          catch { return { id: r.id, colors: [], pattern: null, failed: true }; }
+        }))));
+      }
+      const result = await db.runTransaction(async (tx) => {
+        const s2 = await tx.get(ref);
+        const { state, changed } = reduce(s2.exists ? s2.data() : null, "setAutoLooks", { looks }, { isOwner: true, now: Date.now() });
+        if (changed) tx.set(ref, { ...state, updatedAt: admin.firestore.FieldValue.serverTimestamp() });
+        return state;
+      }, { maxAttempts: 3 });
+      return res.json({ ok: true, checked: prints.length, read: looks.filter((l) => !l.failed).length, data: publicView(result) });
     }
 
     // Owner-only lookups that read store pages, then save what they found in one write.

@@ -10,7 +10,7 @@
 //   • Retries are capped (2) with backoff, only for transient errors, and every
 //     change is idempotent on the server, so a retry can't double a write.
 //   • Identical in-flight requests are merged (double taps send one request).
-import { CONFIG } from "./config.js?v=1204-1310";
+import { CONFIG } from "./config.js?v=1204-1326";
 
 const SDK = "https://www.gstatic.com/firebasejs/11.0.2";
 const CACHE_KEY = `closet:${CONFIG.wishlistId}`;
@@ -256,6 +256,7 @@ export async function createFirebaseStore() {
     addThank: (title, from) => mutate("addThank", { title, from }),
     deletePlan: (id) => mutate("deletePlan", { id }),
     findPhotos: (ids) => mutate("findPhotos", { ids }),
+    readColors: (ids) => mutate("readColors", { ids }),
     checkStock: (ids) => mutate("checkStock", { ids }),
     upsertBrand: (brand) => mutate("upsertBrand", { brand }),
     deleteBrand: (id) => mutate("deleteBrand", { id }),
@@ -466,6 +467,12 @@ export function createDemoStore() {
       await delay(); let found = 0;
       for (const id of ids) { const p = data.prints[id]; if (p && !p.image) { p.image = img("#EBD6D3", "#FFFFFF"); found++; } }
       emit(); return { found };
+    },
+    async readColors(ids) {
+      await delay(); const fams = [["pink", "cream"], ["green"], ["yellow", "brown"], ["blue", "white"], ["red", "pink"]];
+      data.autoLooks = data.autoLooks || {};
+      ids.forEach((id, i) => { data.autoLooks[id] = { colors: fams[i % fams.length], pattern: i % 2 === 0, at: Date.now() }; });
+      emit(); return { checked: ids.length, read: ids.length };
     },
     async checkStock(ids) {
       await delay(); let found = 0;

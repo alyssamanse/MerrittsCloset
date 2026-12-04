@@ -145,3 +145,13 @@ test("owner color corrections win over the guess, and her colors get a nudge", (
   const p = piecesFrom({ prints: { a: { id: "a", printName: "Mermaids", types: ["Romper"] } }, looks: { a: { colors: ["blue", "purple"], pattern: true } } })[0];
   assert.deepEqual(p.colors, ["blue", "purple"]); assert.equal(p.lookGuessed, false);
 });
+
+test("photo-read colors beat the name guess; your own colors beat both", () => {
+  const d = { prints: { a: { id: "a", printName: "Strawberry Patch", types: ["Romper"] } }, autoLooks: { a: { colors: ["pink", "green"], pattern: true } } };
+  let p = piecesFrom(d)[0];
+  assert.deepEqual(p.colors, ["pink", "green"]); assert.equal(p.lookSource, "photo"); assert.equal(p.lookGuessed, true);
+  p = piecesFrom({ ...d, looks: { a: { colors: ["red"], pattern: true } } })[0];
+  assert.deepEqual(p.colors, ["red"]); assert.equal(p.lookSource, "you");
+  p = piecesFrom({ ...d, autoLooks: { a: { colors: [], pattern: null, failed: true } } })[0];
+  assert.deepEqual(p.colors, ["red"]); assert.equal(p.lookSource, "name");
+});

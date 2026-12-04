@@ -210,7 +210,7 @@ const brandKey = (name) => {
 // Every action changes at most one document. Repeating an action is a no-op
 // (changed: false → no write), which makes client retries safe.
 const GUEST_ACTIONS = new Set(["claim", "unclaim", "subscribe", "addGifted", "editGifted", "removeGifted"]);
-const OWNER_ACTIONS = new Set(["init", "setVisibility", "upsertBrand", "deleteBrand", "upsertItem", "deleteItem", "receive", "upsertPrint", "deletePrint", "upsertToy", "deleteToy", "setFavoriteStyles", "addType", "renameType", "deleteType", "resetClaim", "importBatch", "setColors", "setImages", "setPlan", "deletePlan", "setStock", "upsertFamilyItem", "deleteFamilyItem", "upsertStyleFav", "deleteStyleFav", "bulkCloset", "undoBulkDelete", "confirmSizes", "hideItem", "showItem", "setObsessions", "setPins", "setWarmth", "setLook", "setPhoto", "deleteGifted", "clearGifted"]);
+const OWNER_ACTIONS = new Set(["init", "setVisibility", "upsertBrand", "deleteBrand", "upsertItem", "deleteItem", "receive", "upsertPrint", "deletePrint", "upsertToy", "deleteToy", "setFavoriteStyles", "addType", "renameType", "deleteType", "resetClaim", "importBatch", "setColors", "setImages", "setPlan", "deletePlan", "setStock", "upsertFamilyItem", "deleteFamilyItem", "upsertStyleFav", "deleteStyleFav", "bulkCloset", "undoBulkDelete", "confirmSizes", "hideItem", "showItem", "setObsessions", "setPins", "setWarmth", "setLook", "setAutoLooks", "setPhoto", "deleteGifted", "clearGifted"]);
 
 function reduce(prev, action, payload, { isOwner, now, priv = null }) {
   if (!GUEST_ACTIONS.has(action) && !OWNER_ACTIONS.has(action)) bad("Unknown action");
@@ -569,6 +569,25 @@ function reduce(prev, action, payload, { isOwner, now, priv = null }) {
       }
       break;
     }
+    case "setAutoLooks": {
+      // Colors read from photos by the server ("Fill in colors"). The owner's own setLook always wins.
+      onlyKeys(p, ["looks"], "payload");
+      if (!Array.isArray(p.looks) || p.looks.length > 50) bad("Send up to 50 results");
+      state.autoLooks = state.autoLooks || {};
+      let n = 0;
+      for (const r of p.looks) {
+        onlyKeys(r, ["id", "colors", "pattern", "failed"], "result");
+        const pid = id(r.id);
+        if (!state.prints[pid]) continue;
+        if (!Array.isArray(r.colors) || r.colors.length > 3 || r.colors.some((c) => !COLOR_FAMILIES.includes(c))) bad("Bad colors");
+        if (r.pattern !== null && typeof r.pattern !== "boolean") bad("Bad pattern");
+        state.autoLooks[pid] = { colors: [...new Set(r.colors)], pattern: r.pattern, at: now, ...(r.failed === true && { failed: true }) };
+        n++;
+      }
+      for (const k of Object.keys(state.autoLooks)) if (!state.prints[k]) delete state.autoLooks[k]; // tidy up deleted prints
+      if (!n) return same;
+      break;
+    }
     case "setPins": {
       // Links pinned to the top of the wishlist (like a 529 gifting page). The whole list, in order, at once.
       onlyKeys(p, ["items"], "payload");
@@ -836,7 +855,7 @@ function reduce(prev, action, payload, { isOwner, now, priv = null }) {
 }
 
 // What readers get back from the API. Matches what the Firestore document holds.
-const publicView = (s) => s && { v: s.v, visibility: s.visibility, brands: s.brands, items: s.items, prints: s.prints, toys: s.toys || {}, claims: s.claims, favoriteStyles: s.favoriteStyles || [], typeLists: s.typeLists || {}, ...(s.colors && { colors: s.colors }), plans: s.plans || [], family: s.family || {}, styleFavs: s.styleFavs || {}, ...(s.gifted && Object.keys(s.gifted).length && { gifted: s.gifted }), ...(s.obsessions && { obsessions: s.obsessions }), ...(s.pins?.length && { pins: s.pins }), ...(s.warmth && Object.keys(s.warmth).length && { warmth: s.warmth }), ...(s.looks && Object.keys(s.looks).length && { looks: s.looks }), ...(s.trash && { trash: { kind: s.trash.kind, at: s.trash.at, count: Object.keys(s.trash.records || {}).length } }) };
+const publicView = (s) => s && { v: s.v, visibility: s.visibility, brands: s.brands, items: s.items, prints: s.prints, toys: s.toys || {}, claims: s.claims, favoriteStyles: s.favoriteStyles || [], typeLists: s.typeLists || {}, ...(s.colors && { colors: s.colors }), plans: s.plans || [], family: s.family || {}, styleFavs: s.styleFavs || {}, ...(s.gifted && Object.keys(s.gifted).length && { gifted: s.gifted }), ...(s.obsessions && { obsessions: s.obsessions }), ...(s.pins?.length && { pins: s.pins }), ...(s.warmth && Object.keys(s.warmth).length && { warmth: s.warmth }), ...(s.looks && Object.keys(s.looks).length && { looks: s.looks }), ...(s.autoLooks && Object.keys(s.autoLooks).length && { autoLooks: s.autoLooks }), ...(s.trash && { trash: { kind: s.trash.kind, at: s.trash.at, count: Object.keys(s.trash.records || {}).length } }) };
 
 // ── rate limiting (in memory) ───────────────────────────────────────
 // Token buckets. The function runs with max instances = 1, so one process
@@ -966,6 +985,7 @@ const RATES = {
   ownerWrites: 120,
   imports: 20,
   lookups: 8,         // Find photos / Check stock calls (each reads up to 10 store pages)
+  colors: 12,         // "Fill in colors" calls (each reads up to 24 photos)
   subscribePerIp: 5,  // "Notify me" sign-ups from one address
   giftedPerIp: 4,     // "Already Under the Tree" entries from one address
 };

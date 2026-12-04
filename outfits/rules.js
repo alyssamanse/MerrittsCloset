@@ -90,6 +90,7 @@ export function hexFamily(hex) {
   if (h < 0) h += 360;
   if (s < 0.12 || d < 0.06) return l > 0.9 ? "white" : l < 0.16 ? "black" : l > 0.8 ? "cream" : "gray";
   if (h >= 20 && h < 55 && l > 0.78) return "cream";
+  if (h >= 20 && h < 60 && d < 0.2) return l > 0.5 ? "cream" : "brown"; // oatmeal, sand, taupe, even in shadow
   if (h >= 10 && h < 45 && l < 0.45) return "brown";
   if (h >= 200 && h < 250 && l < 0.32) return "navy";
   if (l > 0.82 && s < 0.45) return h >= 65 && h < 170 ? "green" : h >= 170 && h < 250 ? "blue" : h >= 250 && h < 330 ? "purple" : h >= 330 || h < 20 ? "pink" : "cream"; // pastels
@@ -140,13 +141,16 @@ function sizeFor(brand, type) {
 // Every wearable piece in her closet.
 export function piecesFrom(data) {
   const brands = Object.values(data?.brands || {});
-  const fixes = data?.warmth || {}, looks = data?.looks || {};
+  const fixes = data?.warmth || {}, looks = data?.looks || {}, autos = data?.autoLooks || {};
   const out = [];
   for (const p of Object.values(data?.prints || {})) {
     if (p.outgrown) continue;
     const brand = brands.find((b) => brandKey(b.name) === brandKey(p.brand));
-    const set = looks[p.id], guess = guessLook(p.printName);
-    const look = set ? { colors: set.colors?.length ? set.colors : guess.colors, pattern: set.pattern ?? guess.pattern, lookGuessed: false } : { ...guess, lookGuessed: true };
+    // Yours first, then what was read from the photo, then a guess from the name.
+    const set = looks[p.id], auto = autos[p.id]?.colors?.length ? autos[p.id] : null, guess = guessLook(p.printName);
+    const base = auto ? { colors: auto.colors, pattern: auto.pattern ?? guess.pattern } : guess;
+    const look = set ? { colors: set.colors?.length ? set.colors : base.colors, pattern: set.pattern ?? base.pattern, lookGuessed: false, lookSource: "you" }
+      : { ...base, lookGuessed: true, lookSource: auto ? "photo" : "name" };
     for (const type of p.types || []) {
       const key = `${p.id}|${type}`;
       const role = roleOf(type);
@@ -155,7 +159,7 @@ export function piecesFrom(data) {
         key, printId: p.id, type, role, brand: p.brand || "", printName: p.printName || "", image: p.image || "", url: p.url || "",
         favorite: !!p.favorite, size: sizeFor(brand, type),
         warmth: WARMTHS.includes(fixes[key]) ? fixes[key] : guess, guessed: !WARMTHS.includes(fixes[key]),
-        colors: look.colors, pattern: look.pattern, lookGuessed: look.lookGuessed,
+        colors: look.colors, pattern: look.pattern, lookGuessed: look.lookGuessed, lookSource: look.lookSource,
       });
     }
   }
