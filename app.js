@@ -1,6 +1,6 @@
-import { CONFIG } from "./config.js?v=1204-1335";
-import { createFirebaseStore, createDemoStore } from "./store.js?v=1204-1335";
-const BUILD = "1204-1335"; // stamped on each publish, matches the ?v= on the script URLs
+import { CONFIG } from "./config.js?v=1205-1308";
+import { createFirebaseStore, createDemoStore } from "./store.js?v=1205-1308";
+const BUILD = "1205-1308"; // stamped on each publish, matches the ?v= on the script URLs
 
 const SIZES = ["Preemie", "Newborn", "0–3M", "3–6M", "6–9M", "6–12M", "9–12M", "12M", "12–18M", "18M", "18–24M", "2T", "3T", "4T", "5T"];
 const MAIN_TABS = CONFIG.tabs || ["wishlist", "closet", "sizes"];
@@ -274,7 +274,37 @@ function wlCompare(a, b) {
   if (wlSort === "price") return priceNum(a.price) - priceNum(b.price) || mostFirst(a, b) || t(a).localeCompare(t(b));
   if (wlSort === "brand") return brandKey(a.brand).localeCompare(brandKey(b.brand)) || t(a).localeCompare(t(b));
   if (wlSort === "newest") return (b.createdAt || 0) - (a.createdAt || 0);
-  return mostFirst(a, b) || (a.createdAt || 0) - (b.createdAt || 0);
+  return mostFirst(a, b) || rankCmp(a, b) || (a.createdAt || 0) - (b.createdAt || 0);
+}
+// Owner's own order inside a section (the ▲▼ arrows). Items she hasn't placed stay after the ones she has.
+function rankCmp(a, b) {
+  const r = S.data?.rank || {}, ra = r[a.id], rb = r[b.id];
+  if (ra !== undefined && rb !== undefined) return ra - rb;
+  return ra !== undefined ? -1 : rb !== undefined ? 1 : 0;
+}
+// Which run of items an item can move within: Most Wanted, one brand of Clothes, Toys or Other.
+// Only in the Most Wanted sort, and not for claimed or sold-out items (those sections have their own order).
+function moveGroup(i) {
+  if (wlSort !== "most" || isClaimed(i.id) || i.stock === "out") return "";
+  if (i.priority === "most") return "most";
+  const c = catOf(i);
+  return c === "clothes" ? `clothes:${brandKey(i.brand) || "~"}` : c;
+}
+const wlVisible = (i) => (filter.wishlist === "all" || CAT_FILTER[catOf(i)] === filter.wishlist) && inBudget(i);
+function moveTarget(i, dir) {
+  const g = moveGroup(i); if (!g) return null;
+  const full = list(S.data.items).filter((x) => moveGroup(x) === g).sort(wlCompare);
+  const at = full.findIndex((x) => x.id === i.id);
+  for (let j = at + dir; j >= 0 && j < full.length; j += dir) if (wlVisible(full[j])) return { full, at, j };
+  return null;
+}
+function moveBtns(i) {
+  if (!owner() || !moveGroup(i)) return "";
+  const up = moveTarget(i, -1), down = moveTarget(i, 1);
+  if (!up && !down) return "";
+  return `<span class="move" role="group" aria-label="Move">
+    <button class="mv" data-act="move" data-v="-1" data-id="${i.id}" aria-label="Move up" ${up ? "" : "disabled"} ${dis(`mv:${i.id}`)}>▲</button>
+    <button class="mv" data-act="move" data-v="1" data-id="${i.id}" aria-label="Move down" ${down ? "" : "disabled"} ${dis(`mv:${i.id}`)}>▼</button></span>`;
 }
 function wlSection(key, title, items, inner, { open = true } = {}) {
   if (!items.length) return "";
@@ -398,6 +428,7 @@ function wishlistView() {
         <button data-act="wl-view" data-v="grid" aria-pressed="${wlGrid}" aria-label="Tiles"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3" width="6" height="6" rx="1"/><rect x="11" y="3" width="6" height="6" rx="1"/><rect x="3" y="11" width="6" height="6" rx="1"/><rect x="11" y="11" width="6" height="6" rx="1"/></svg></button>
       </div>
     </div>
+    ${owner() && wlSort !== "most" && all.length > 1 ? `<p class="muted move-hint">To reorder with the ▲▼ arrows, switch the sort to Most Wanted.</p>` : ""}
     ${owner() && (busy.has("starters") || (!all.length && !list(S.private?.drafts).length)) && (CONFIG.starterItems || []).length ? starterCard() : ""}
     ${owner() && HAS_THANKS ? thanksView() : ""}
     ${sections || `<div class="empty">${wlBudget !== "any" ? "Nothing in that price range right now." : "Nothing here right now."}</div>`}`;
@@ -827,6 +858,7 @@ function itemCard(i, { inMost = false, draft = false } = {}) {
         ? `<span class="status taken">${giverOf(i.id) ? `Claimed by ${esc(giverOf(i.id))}` : "Claimed"}</span><button class="link" data-act="reset" data-id="${i.id}" ${dis(k("reset"))}>${armedLabel(k("reset"), "Reset", "Tap again to reset")}</button>`
         : `<span class="status taken">Open</span>`}
       <span class="spacer"></span>
+      ${moveBtns(i)}
       <button class="link" data-act="edit-item" data-id="${i.id}">Edit</button>
       <button class="btn small soft" data-act="receive" data-id="${i.id}" ${dis(k("receive"))}>${busy.has(k("receive")) ? "Moving…" : !HAS_CLOSET ? "Received" : ({ toy: "Received → Toys", other: "Received → Has", clothes: "Received → Closet" })[catOf(i)]}</button>`;
   } else if (i.stock === "out" && !claimed && !mine) {
@@ -2608,6 +2640,13 @@ $app.addEventListener("click", (ev) => {
     case "reset": if (confirmTap(`reset:${id}`)) act(`reset:${id}`, () => store.resetClaim(id), "Claim cleared"); return;
     case "receive": return act(`receive:${id}`, () => store.receive(id), isToy(S.data.items[id] || {}) ? "Moved to what she has" : "Moved to the closet");
     case "edit-item": return itemSheet({ dest: "wishlist", existing: S.data.items[id] });
+    case "move": {
+      const it = S.data.items[id], mt = it && moveTarget(it, Number(t.dataset.v));
+      if (!mt) return;
+      const ids = mt.full.map((x) => x.id);
+      ids.splice(mt.at, 1); ids.splice(mt.j, 0, id); // land just past the next item you can see
+      return act(`mv:${id}`, () => store.setRank(ids));
+    }
     case "edit-draft": return itemSheet({ dest: "wishlist", existing: S.private?.drafts?.[id], hidden: true });
     case "show-item": return act(`show:${id}`, () => store.showItem(id), "Now showing to guests");
     case "edit-print": return itemSheet({ dest: "closet", cat: "clothes", existing: S.data.prints[id] });

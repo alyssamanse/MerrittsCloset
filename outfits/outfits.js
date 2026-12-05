@@ -2,9 +2,9 @@
 // Reads the same wishlist document as Merritt's Closet (one read per visit) and never writes,
 // except an owner's warmth correction, which goes through the same server as everything else.
 // Weather comes straight from Open-Meteo in the browser (free, no key). Location stays on this device.
-import { CONFIG } from "../config.js?v=1204-1335";
-import { createFirebaseStore, createDemoStore } from "../store.js?v=1204-1335";
-import { piecesFrom, suggest, summarize, describe, fitOf, BIG_DAYS, ACTIVITIES, WARMTHS, COLORS } from "./rules.js?v=1204-1335";
+import { CONFIG } from "../config.js?v=1205-1308";
+import { createFirebaseStore, createDemoStore } from "../store.js?v=1205-1308";
+import { piecesFrom, suggest, summarize, describe, fitOf, BIG_DAYS, ACTIVITIES, WARMTHS, COLORS } from "./rules.js?v=1205-1308";
 
 const isDemo = new URLSearchParams(location.search).has("demo");
 const NAME = CONFIG.babyName || "Merritt";

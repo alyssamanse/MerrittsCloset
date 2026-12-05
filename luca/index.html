@@ -526,6 +526,11 @@
   .obs-updated { font-size: 12.5px; margin: 10px 0 0; }
   .obs-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
   .outfits-link { display: flex; justify-content: space-between; align-items: center; padding: 13px 16px; margin: 4px 0 16px; border-radius: 12px; background: var(--moss-lt); color: var(--moss); font-weight: 800; text-decoration: none; }
+  .move { display: inline-flex; gap: 2px; margin-right: 6px; }
+  .mv { width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--taupe); font-size: 12px; line-height: 1; cursor: pointer; padding: 0; }
+  .mv:not(:disabled):active { background: var(--rose-lt); color: var(--rose); }
+  .mv:disabled { opacity: .3; cursor: default; }
+  .move-hint { font-size: 13px; margin: 6px 0 0; }
   .pins { display: grid; gap: 10px; margin: 4px 0 18px; }
   .pin { display: flex; align-items: center; gap: 12px; padding: 14px 16px; background: var(--rose-lt); border: 1px solid var(--blush-2); border-radius: 12px; color: var(--ink); text-decoration: none; }
   .pin:active { transform: scale(.99); }
@@ -716,6 +721,6 @@
 <body>
   <div id="app"></div>
   <script>window.CLOSET_SITE = "luca";</script>
-  <script type="module" src="../app.js?v=1204-1335"></script>
+  <script type="module" src="../app.js?v=1205-1308"></script>
 </body>
 </html>

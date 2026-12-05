@@ -117,6 +117,30 @@ const openSheet = async (p, sel, expectTitle) => {
       await t.close();
     }
   });
+  await step("owner reorders items within a section with arrows; guests see the new order", async () => {
+    const t = await page(browser, "?demo&admin");
+    const si = t.locator("[data-act=signin]"); if (await si.count()) { await si.first().click(); await t.waitForTimeout(400); }
+    // pick the first section that has 2+ items with arrows
+    const sec = t.locator("details.wl-fold").filter({ has: t.locator('[data-act=move][data-v="1"]:not([disabled])') }).first();
+    must(await sec.count() === 1, "no section with arrows");
+    const titles = () => sec.locator("article.card h3").allInnerTexts();
+    const before = await titles();
+    const firstDown = sec.locator('[data-act=move][data-v="1"]:not([disabled])').first();
+    const id = await firstDown.getAttribute("data-id");
+    must(await sec.locator(`[data-act=move][data-v="-1"][data-id="${id}"]`).isDisabled(), "first item's up arrow should be off");
+    await firstDown.click(); await t.waitForTimeout(500);
+    const after = await titles();
+    must(JSON.stringify(after) !== JSON.stringify(before), "order didn't change: " + before.join(" | "));
+    await sec.locator(`[data-act=move][data-v="-1"][data-id="${id}"]`).click(); await t.waitForTimeout(500);
+    must(JSON.stringify(await titles()) === JSON.stringify(before), "moving back didn't restore the order");
+    await sec.locator(`[data-act=move][data-v="1"][data-id="${id}"]`).click(); await t.waitForTimeout(500);
+    await t.selectOption("#wl-sort", "price"); await t.waitForTimeout(200);
+    must(await t.locator("[data-act=move]").count() === 0 && await t.locator(".move-hint").count() === 1, "arrows should only show in the Most Wanted sort");
+    await t.selectOption("#wl-sort", "most"); await t.waitForTimeout(200);
+    await t.locator("[data-act=signout]").first().click(); await t.waitForTimeout(500);
+    must(await t.locator("[data-act=move]").count() === 0, "guests see arrows");
+    await t.close();
+  });
   await step("owner pins a link to the top of the wishlist; guests see it", async () => {
     const t = await page(browser, "?demo&admin");
     const si = t.locator("[data-act=signin]"); if (await si.count()) { await si.first().click(); await t.waitForTimeout(400); }
